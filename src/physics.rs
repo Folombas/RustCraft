@@ -1,9 +1,12 @@
 use bevy::prelude::*;
+use avian2d::prelude::*;
 
 pub struct PhysicsPlugin;
 
 impl Plugin for PhysicsPlugin {
-    fn build(&self, _app: &mut App) {
-        // Здесь позже будут системы гравитации и коллизий (avian2d / bevy_rapier2d)
+    fn build(&self, app: &mut App) {
+        app.add_plugins(PhysicsPlugins::default());
+        // Увеличиваем гравитацию для пиксельных единиц (1 метр ≈ 100 пикселей)
+        app.insert_resource(Gravity(Vec2::new(0.0, -981.0)));
     }
 }
