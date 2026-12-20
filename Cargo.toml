@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = "0.15"
-bevy_ecs_tilemap = "0.15"
+bevy = "0.20.1"
+bevy_ecs_tilemap = "0.20.0"
 # avian2d = "0.2" # раскомментируйте, когда добавим физику
 
 # Оптимизация для dev-сборки Bevy (иначе будет тормозить)
