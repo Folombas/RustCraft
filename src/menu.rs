@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::text::FontSize;
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GameState {
@@ -41,7 +42,7 @@ fn spawn_menu(mut commands: Commands) {
             parent.spawn((
                 Text::new("RustCraft"),
                 TextFont {
-                    font_size: 72.0,
+                    font_size: FontSize::Px(72.0),
                     ..default()
                 },
                 TextColor(Color::srgb(1.0, 0.75, 0.2)),
@@ -50,7 +51,7 @@ fn spawn_menu(mut commands: Commands) {
             parent.spawn((
                 Text::new("Press ENTER or SPACE to start"),
                 TextFont {
-                    font_size: 28.0,
+                    font_size: FontSize::Px(28.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
