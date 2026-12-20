@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
+use avian2d::prelude::*;
 
 pub struct WorldPlugin;
 
@@ -19,12 +20,16 @@ fn spawn_tilemap(mut commands: Commands, asset_server: Res<AssetServer>) {
         for y in 0..map_size.y {
             let tile_pos = TilePos { x, y };
             let tile_entity = commands
-                .spawn(TileBundle {
-                    position: tile_pos,
-                    tilemap_id: TilemapId(tilemap_entity),
-                    texture_index: TileTextureIndex(0),
-                    ..Default::default()
-                })
+                .spawn((
+                    TileBundle {
+                        position: tile_pos,
+                        tilemap_id: TilemapId(tilemap_entity),
+                        texture_index: TileTextureIndex(0),
+                        ..Default::default()
+                    },
+                    RigidBody::Static,
+                    Collider::rectangle(32.0, 32.0),
+                ))
                 .id();
             tile_storage.set(&tile_pos, tile_entity);
         }
