@@ -103,6 +103,7 @@
 4. Концепция `Bundle` убрана из ядра; сущности спавнятся кортежами компонентов. В `bevy_ecs_tilemap` 0.20 ещё используется `TilemapBundle` / `TileBundle`.
 5. `Default::default()` для `TileBundle` и `TilemapBundle` работает; для `Window` — `..default()`.
 6. `Collider::rectangle(w, h)` в avian2d 0.8 — рабочий вызов (не `cuboid`).
+6a. В Bevy 0.20 поле `font_size` в `TextFont` имеет тип `FontSize` (enum), а не `f32`. Правильно: `FontSize::Px(72.0)`.
 7. `TileBundle` **не** выставляет `Transform` автоматически для физики. Поэтому каждому тайлу с коллайдером вручную задаётся `Transform::from_xyz(world_x, world_y, 0.0)`.
 8. При `TilemapAnchor::Center` мировая координата центра тайла:
        let world_x = (x as f32 - (map_size.x as f32 - 1.0) / 2.0) * tile_size;
