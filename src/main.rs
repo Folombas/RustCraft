@@ -1,9 +1,10 @@
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
+mod menu;
+mod physics;
 mod player;
 mod world;
-mod physics;
 
 fn main() {
     App::new()
@@ -16,6 +17,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(TilemapPlugin)
+        .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(physics::PhysicsPlugin)

@@ -1,12 +1,13 @@
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 use avian2d::prelude::*;
+use crate::menu::GameState;
 
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_tilemap);
+        app.add_systems(OnEnter(GameState::Playing), spawn_tilemap);
     }
 }
 

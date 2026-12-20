@@ -1,12 +1,16 @@
 use bevy::prelude::*;
 use avian2d::prelude::*;
+use crate::menu::GameState;
 
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player)
-            .add_systems(Update, player_movement);
+        app.add_systems(OnEnter(GameState::Playing), spawn_player)
+            .add_systems(
+                Update,
+                player_movement.run_if(in_state(GameState::Playing)),
+            );
     }
 }
 
