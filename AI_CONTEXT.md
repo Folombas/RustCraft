@@ -78,6 +78,8 @@
 
 ## 5. Что уже реализовано
 
+- Стартовое меню (`GameState::MainMenu`) и переход в `GameState::Playing` по Enter/Space; мир и игрок спавнятся в `OnEnter(GameState::Playing)`.
+
 - Окно 800×600, заголовок «RustCraft».
 - 2D-камера (`Camera2d`).
 - Игрок: красный квадрат 32×32, `RigidBody::Dynamic`, `Collider::rectangle(32.0, 32.0)`, `LockedAxes::ROTATION_LOCKED`.
