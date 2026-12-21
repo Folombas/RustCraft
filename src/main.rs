@@ -5,9 +5,12 @@ use bevy_ecs_tilemap::prelude::*;
 
 mod background;
 mod camera;
+mod cider;
 mod config;
+mod inventory;
 mod layers;
 mod menu;
+mod orchard;
 mod physics;
 mod player;
 mod shadows;
@@ -37,12 +40,15 @@ fn main() {
         )
         .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
         .insert_resource(config::WorldConfig::default())
+        .init_resource::<inventory::Inventory>()
         .add_plugins(TilemapPlugin)
         .add_plugins(camera::CameraPlugin)
         .add_plugins(background::BackgroundPlugin)
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(world::WorldPlugin)
+        .add_plugins(orchard::OrchardPlugin)
+        .add_plugins(cider::CiderPlugin)
         .add_plugins(physics::PhysicsPlugin)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(shadows::ShadowsPlugin)

@@ -4,11 +4,16 @@ use bevy::prelude::*;
 
 use crate::background::{mountain_base_position, parallax_position};
 use crate::camera::clamp_camera_position;
+use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
+use crate::inventory::Inventory;
 use crate::layers;
+use crate::orchard::in_collection_range;
 use crate::player::{Player, cleanup_player, has_ground_contact};
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
-use crate::world::{LevelRoot, SimpleRng, cleanup_world};
+use crate::world::{
+    LevelRoot, SimpleRng, cleanup_world, moving_platform_specs, static_platform_specs,
+};
 
 fn assert_close(actual: f32, expected: f32) {
     assert!(
@@ -89,6 +94,81 @@ fn custom_world_size_updates_coordinates_and_walls() {
     assert_eq!(config.half_width(), 320.0);
     assert_eq!(config.tile_center(0, 0), Vec2::new(-304.0, -224.0));
     assert_eq!(config.tile_center(19, 14), Vec2::new(304.0, 224.0));
+}
+
+#[test]
+fn cider_recipe_consumes_exactly_three_apples() {
+    let mut inventory = Inventory {
+        apples: 2,
+        cider: 0,
+    };
+    assert!(!inventory.consume_cider_ingredients());
+    assert_eq!(inventory.apples, 2);
+
+    inventory.collect_apple();
+    assert!(inventory.can_brew_cider());
+    assert!(inventory.consume_cider_ingredients());
+    assert_eq!(inventory.apples, 0);
+    inventory.add_cider();
+    assert_eq!(inventory.cider, 1);
+}
+
+#[test]
+fn brewing_requires_a_station_and_consumes_ingredients_once() {
+    let mut inventory = Inventory {
+        apples: 3,
+        cider: 0,
+    };
+    let mut brewing = BrewingState::default();
+    assert!(try_start_brew(&mut inventory, &mut brewing, false).is_err());
+    assert_eq!(inventory.apples, 3);
+    assert!(try_start_brew(&mut inventory, &mut brewing, true).is_ok());
+    assert_eq!(inventory.apples, 0);
+    assert!(brewing.is_active());
+    assert!(try_start_brew(&mut inventory, &mut brewing, true).is_err());
+}
+
+#[test]
+fn brewing_finishes_after_six_seconds() {
+    let mut inventory = Inventory {
+        apples: 3,
+        cider: 0,
+    };
+    let mut brewing = BrewingState::default();
+    assert!(try_start_brew(&mut inventory, &mut brewing, true).is_ok());
+    assert!(!brewing.tick(1.0));
+    assert!(brewing.tick(BREW_DURATION_SECONDS));
+    assert!(!brewing.is_active());
+}
+
+#[test]
+fn apple_collection_uses_a_forgiving_radius() {
+    assert!(in_collection_range(Vec2::ZERO, Vec2::new(59.0, 0.0)));
+    assert!(!in_collection_range(Vec2::ZERO, Vec2::new(61.0, 0.0)));
+}
+
+#[test]
+fn platform_layout_has_varied_sizes_and_vertical_speeds() {
+    let config = WorldConfig::default();
+    let static_specs = static_platform_specs(&config);
+    assert!(static_specs.len() >= 8);
+    assert!(static_specs.iter().any(|spec| spec.width <= 80.0));
+    assert!(static_specs.iter().any(|spec| spec.width >= 200.0));
+    assert!(static_specs.iter().any(|spec| spec.height <= 12.0));
+    assert!(static_specs.iter().any(|spec| spec.height >= 48.0));
+
+    let moving = moving_platform_specs(&config, config.seed);
+    assert_eq!(moving.len(), 10);
+    assert_eq!(moving, moving_platform_specs(&config, config.seed));
+    assert!(moving.iter().any(|spec| spec.speed <= 28.0));
+    assert!(moving.iter().any(|spec| spec.speed >= 145.0));
+    assert!(moving.iter().any(|spec| spec.height == 12.0));
+    assert!(moving.iter().any(|spec| spec.height == 44.0));
+    for spec in moving {
+        assert!(spec.min_y < spec.start_y);
+        assert!(spec.start_y < spec.max_y);
+        assert!(spec.width >= 64.0 && spec.width <= 180.0);
+    }
 }
 
 #[test]
@@ -182,6 +262,10 @@ fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
         assert!(layers::TILEMAP < layers::SHADOW);
         assert!(layers::STATIC_PLATFORM < layers::SHADOW);
         assert!(layers::SHADOW < layers::MOVING_PLATFORM);
+        assert!(layers::MOVING_PLATFORM < layers::STATION);
+        assert!(layers::STATION < layers::TREE);
+        assert!(layers::TREE < layers::APPLE);
+        assert!(layers::APPLE < layers::PLAYER);
         assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
         assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
         assert!(layers::NIGHT_OVERLAY < layers::SKY);

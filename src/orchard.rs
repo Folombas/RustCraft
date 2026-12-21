@@ -1,0 +1,149 @@
+use bevy::prelude::*;
+
+use crate::config::WorldConfig;
+use crate::inventory::Inventory;
+use crate::layers;
+use crate::menu::GameState;
+use crate::player::Player;
+use crate::world::PlatformAnchor;
+
+pub struct OrchardPlugin;
+
+impl Plugin for OrchardPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Update,
+            collect_ripe_apples.run_if(in_state(GameState::Playing)),
+        );
+    }
+}
+
+#[derive(Component)]
+pub struct AppleTree {
+    pub remaining: u32,
+}
+
+#[derive(Component)]
+pub struct RipeApple {
+    pub tree: Entity,
+}
+
+const COLLECTION_RADIUS: f32 = 60.0;
+const APPLE_OFFSETS: [(f32, f32); 5] = [
+    (-22.0, 18.0),
+    (20.0, 28.0),
+    (0.0, 40.0),
+    (-30.0, 0.0),
+    (28.0, 8.0),
+];
+
+pub(crate) fn in_collection_range(player: Vec2, apple: Vec2) -> bool {
+    player.distance(apple) <= COLLECTION_RADIUS
+}
+
+/// Создаёт дерево на земле и на широких платформах. Дочерние яблоки наследуют
+/// движение платформы, поэтому сад не отрывается от опоры.
+pub fn spawn_orchard(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    config: &WorldConfig,
+    anchors: &[PlatformAnchor],
+    level_root: Entity,
+) {
+    // Дерево рядом со spawn гарантирует доступный первый урожай.
+    spawn_tree(
+        commands,
+        asset_server,
+        level_root,
+        Vec2::new(-120.0, config.ground_y() + 70.0),
+        0.0,
+        5,
+    );
+
+    for anchor in anchors
+        .iter()
+        .filter(|anchor| anchor.width >= 170.0)
+        .take(4)
+    {
+        spawn_tree(
+            commands,
+            asset_server,
+            anchor.entity,
+            Vec2::new(0.0, anchor.height / 2.0 + 70.0),
+            anchor.z,
+            5,
+        );
+    }
+}
+
+fn spawn_tree(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    parent: Entity,
+    local_position: Vec2,
+    parent_z: f32,
+    apple_count: u32,
+) -> Entity {
+    let tree_size = Vec2::new(80.0, 140.0);
+    let tree_entity = commands
+        .spawn((
+            AppleTree {
+                remaining: apple_count,
+            },
+            Sprite {
+                image: asset_server.load("orchard/tree_oak.png"),
+                custom_size: Some(tree_size),
+                ..default()
+            },
+            Transform::from_xyz(local_position.x, local_position.y, layers::TREE - parent_z),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
+            ChildOf(parent),
+        ))
+        .id();
+
+    for (x, y) in APPLE_OFFSETS.into_iter().take(apple_count as usize) {
+        commands.spawn((
+            RipeApple { tree: tree_entity },
+            Sprite {
+                image: asset_server.load("orchard/apple.png"),
+                custom_size: Some(Vec2::splat(20.0)),
+                ..default()
+            },
+            Transform::from_xyz(x, y, layers::APPLE - layers::TREE),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
+            ChildOf(tree_entity),
+        ));
+    }
+
+    tree_entity
+}
+
+fn collect_ripe_apples(
+    mut commands: Commands,
+    player_query: Query<&GlobalTransform, With<Player>>,
+    mut apple_query: Query<(Entity, &RipeApple, &GlobalTransform), Without<AppleTree>>,
+    mut tree_query: Query<&mut AppleTree, Without<RipeApple>>,
+    mut inventory: ResMut<Inventory>,
+) {
+    let Ok(player_transform) = player_query.single() else {
+        return;
+    };
+    let player_position = player_transform.translation().truncate();
+
+    for (apple_entity, apple, apple_transform) in &mut apple_query {
+        let apple_position = apple_transform.translation().truncate();
+        if !in_collection_range(player_position, apple_position) {
+            continue;
+        }
+
+        commands.entity(apple_entity).despawn();
+        inventory.collect_apple();
+        if let Ok(mut tree) = tree_query.get_mut(apple.tree) {
+            tree.remaining = tree.remaining.saturating_sub(1);
+        }
+    }
+}

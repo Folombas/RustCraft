@@ -2,9 +2,11 @@ use avian2d::prelude::*;
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
+use crate::cider;
 use crate::config::WorldConfig;
 use crate::layers;
 use crate::menu::GameState;
+use crate::orchard;
 use crate::shadows::{ShadowTarget, spawn_shadow};
 
 pub struct WorldPlugin;
@@ -99,7 +101,15 @@ fn spawn_world(mut commands: Commands, asset_server: Res<AssetServer>, config: R
 
     spawn_tilemap(&mut commands, &asset_server, &config, level_root);
     spawn_walls(&mut commands, &config, level_root);
-    spawn_platforms(&mut commands, &asset_server, &config, level_root);
+    let platform_anchors = spawn_platforms(&mut commands, &asset_server, &config, level_root);
+    orchard::spawn_orchard(
+        &mut commands,
+        &asset_server,
+        &config,
+        &platform_anchors,
+        level_root,
+    );
+    cider::spawn_cider_station(&mut commands, &asset_server, &config, level_root);
 }
 
 fn spawn_tilemap(
@@ -193,38 +203,115 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
     ));
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlatformSpec {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub texture_index: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MovingPlatformSpec {
+    pub x: f32,
+    pub min_y: f32,
+    pub max_y: f32,
+    pub start_y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub speed: f32,
+    pub direction: f32,
+    pub texture_index: usize,
+}
+
+pub(crate) struct PlatformAnchor {
+    pub entity: Entity,
+    pub width: f32,
+    pub height: f32,
+    pub z: f32,
+}
+
+pub(crate) fn static_platform_specs(config: &WorldConfig) -> Vec<PlatformSpec> {
+    // Широкие платформы пригодны для садов; узкие и тонкие дают другую геометрию прыжка.
+    let layouts = [
+        (-0.82, 80.0, 96.0, 16.0, 0),
+        (-0.62, 150.0, 180.0, 28.0, 1),
+        (-0.38, 230.0, 72.0, 12.0, 2),
+        (-0.12, 300.0, 220.0, 36.0, 0),
+        (0.16, 370.0, 128.0, 20.0, 1),
+        (0.42, 440.0, 80.0, 48.0, 2),
+        (0.68, 510.0, 200.0, 24.0, 0),
+        (0.86, 580.0, 112.0, 16.0, 1),
+    ];
+    layouts
+        .into_iter()
+        .map(
+            |(x_frac, height, width, thickness, texture_index)| PlatformSpec {
+                x: x_frac * config.half_width(),
+                y: config.ground_y() + height,
+                width,
+                height: thickness,
+                texture_index,
+            },
+        )
+        .collect()
+}
+
+pub(crate) fn moving_platform_specs(config: &WorldConfig, seed: u64) -> Vec<MovingPlatformSpec> {
+    let mut rng = SimpleRng::new(seed);
+    let count = 10;
+    let heights = [12.0, 20.0, 32.0, 44.0];
+    let speeds = [28.0, 42.0, 58.0, 76.0, 96.0, 120.0, 145.0];
+    (0..count)
+        .map(|i| {
+            let width = rng.range(64.0, 180.0);
+            let height = heights[i % heights.len()];
+            let x = -0.82 * config.half_width()
+                + (1.64 * config.half_width() / (count as f32 - 1.0)) * (i as f32)
+                + rng.range(-20.0, 20.0);
+            let min_y = config.ground_y() + 60.0 + (i % 3) as f32 * 35.0;
+            let max_y = config.ground_y() + 220.0 + (i % 4) as f32 * 45.0;
+            let start_y = rng.range(min_y + 10.0, max_y - 10.0);
+            let speed = speeds[i % speeds.len()];
+            let direction = if i % 2 == 0 { 1.0 } else { -1.0 };
+            MovingPlatformSpec {
+                x,
+                min_y,
+                max_y,
+                start_y,
+                width,
+                height,
+                speed,
+                direction,
+                texture_index: i % 3,
+            }
+        })
+        .collect()
+}
+
 fn spawn_platforms(
     commands: &mut Commands,
     asset_server: &AssetServer,
     config: &WorldConfig,
     level_root: Entity,
-) {
-    let mut rng = SimpleRng::new(config.seed);
-    let platform_texture = asset_server.load("tiles/platform.png");
-
-    // X задаётся долей половины мира, а Y — высотой над землёй.
-    // Поэтому изменение размера карты не ломает расположение платформ.
-    let static_platforms = [
-        (-0.75, 90.0, 110.0),
-        (-0.45, 170.0, 120.0),
-        (-0.15, 250.0, 100.0),
-        (0.20, 330.0, 90.0),
-        (0.55, 410.0, 90.0),
-        (0.85, 490.0, 100.0),
+) -> Vec<PlatformAnchor> {
+    let platform_textures = [
+        asset_server.load("tiles/platform.png"),
+        asset_server.load("tiles/grass.png"),
+        asset_server.load("tiles/dirt.png"),
     ];
+    let mut anchors = Vec::new();
 
-    for (x_frac, height_above_ground, width) in static_platforms {
-        let height = 20.0;
-        let x = x_frac * config.half_width();
-        let y = config.ground_y() + height_above_ground;
+    for spec in static_platform_specs(config) {
         let entity = commands
             .spawn((
-                Transform::from_xyz(x, y, layers::STATIC_PLATFORM),
+                Transform::from_xyz(spec.x, spec.y, layers::STATIC_PLATFORM),
                 Visibility::default(),
                 InheritedVisibility::default(),
                 ViewVisibility::default(),
                 RigidBody::Static,
-                Collider::rectangle(width, height),
+                Collider::rectangle(spec.width, spec.height),
                 WorldObject::new(WorldObjectKind::StaticPlatform),
                 ShadowTarget,
                 ChildOf(level_root),
@@ -233,46 +320,40 @@ fn spawn_platforms(
         spawn_platform_visual(
             commands,
             entity,
-            &platform_texture,
-            width,
-            height,
+            &platform_textures[spec.texture_index],
+            spec.width,
+            spec.height,
             config.tile_size,
         );
         spawn_shadow(
             commands,
             asset_server,
             entity,
-            Vec2::new(width * 0.8, 8.0),
+            Vec2::new(spec.width * 0.8, 8.0),
             config.ground_y(),
         );
+        anchors.push(PlatformAnchor {
+            entity,
+            width: spec.width,
+            height: spec.height,
+            z: layers::STATIC_PLATFORM,
+        });
     }
 
-    let count = 7;
-    for i in 0..count {
-        let width = rng.range(80.0, 140.0);
-        let height = 20.0;
-        let x = -0.8 * config.half_width()
-            + (1.6 * config.half_width() / (count as f32 - 1.0)) * (i as f32)
-            + rng.range(-30.0, 30.0);
-        let min_y = config.ground_y() + rng.range(70.0, 120.0);
-        let max_y = config.ground_y() + rng.range(240.0, 320.0);
-        let start_y = rng.range(min_y + 10.0, max_y - 10.0);
-        let speed = rng.range(45.0, 115.0);
-        let direction = if i % 2 == 0 { 1.0 } else { -1.0 };
-
+    for spec in moving_platform_specs(config, config.seed) {
         let entity = commands
             .spawn((
-                Transform::from_xyz(x, start_y, layers::MOVING_PLATFORM),
+                Transform::from_xyz(spec.x, spec.start_y, layers::MOVING_PLATFORM),
                 Visibility::default(),
                 InheritedVisibility::default(),
                 ViewVisibility::default(),
                 RigidBody::Kinematic,
-                Collider::rectangle(width, height),
-                LinearVelocity(Vec2::new(0.0, speed * direction)),
+                Collider::rectangle(spec.width, spec.height),
+                LinearVelocity(Vec2::new(0.0, spec.speed * spec.direction)),
                 MovingPlatform {
-                    speed,
-                    min_y,
-                    max_y,
+                    speed: spec.speed,
+                    min_y: spec.min_y,
+                    max_y: spec.max_y,
                 },
                 WorldObject::new(WorldObjectKind::MovingPlatform),
                 ShadowTarget,
@@ -282,19 +363,27 @@ fn spawn_platforms(
         spawn_platform_visual(
             commands,
             entity,
-            &platform_texture,
-            width,
-            height,
+            &platform_textures[spec.texture_index],
+            spec.width,
+            spec.height,
             config.tile_size,
         );
         spawn_shadow(
             commands,
             asset_server,
             entity,
-            Vec2::new(width * 0.8, 8.0),
+            Vec2::new(spec.width * 0.8, 8.0),
             config.ground_y(),
         );
+        anchors.push(PlatformAnchor {
+            entity,
+            width: spec.width,
+            height: spec.height,
+            z: layers::MOVING_PLATFORM,
+        });
     }
+
+    anchors
 }
 
 /// Рисует платформу повторяющимися тайловыми спрайтами.
