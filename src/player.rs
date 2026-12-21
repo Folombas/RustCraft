@@ -9,6 +9,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Playing), spawn_player)
+            .add_systems(OnExit(GameState::Playing), cleanup_player)
             .add_systems(
                 Update,
                 (player_movement, flip_visual, animate_pacman)
@@ -130,6 +131,13 @@ fn spawn_player(
                     ));
                 });
         });
+}
+
+fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {
+    for entity in &query {
+        // Дочерние сущности визуала удаляются вместе с корнем игрока.
+        commands.entity(entity).despawn();
+    }
 }
 
 fn player_movement(

@@ -10,9 +10,34 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Playing), spawn_world)
+            .add_systems(OnExit(GameState::Playing), cleanup_world)
             .add_systems(Update, move_platforms.run_if(in_state(GameState::Playing)));
     }
 }
+
+/// Единый тип world-объекта для редактирования, сохранения и запросов.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldObject {
+    pub kind: WorldObjectKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorldObjectKind {
+    Tile,
+    Wall,
+    StaticPlatform,
+    MovingPlatform,
+}
+
+impl WorldObject {
+    pub const fn new(kind: WorldObjectKind) -> Self {
+        Self { kind }
+    }
+}
+
+/// Корень иерархии текущего уровня.
+#[derive(Component)]
+struct LevelRoot;
 
 #[derive(Component)]
 struct MovingPlatform {
@@ -49,18 +74,31 @@ fn spawn_world(
     mut materials: ResMut<Assets<ColorMaterial>>,
     config: Res<WorldConfig>,
 ) {
-    spawn_tilemap(&mut commands, &asset_server, &config);
-    spawn_walls(&mut commands, &config);
-    spawn_platforms(&mut commands, &mut meshes, &mut materials, &config);
+    let level_root = commands.spawn((LevelRoot, Transform::default())).id();
+
+    spawn_tilemap(&mut commands, &asset_server, &config, level_root);
+    spawn_walls(&mut commands, &config, level_root);
+    spawn_platforms(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &config,
+        level_root,
+    );
 }
 
-fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer, config: &WorldConfig) {
+fn spawn_tilemap(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    config: &WorldConfig,
+    level_root: Entity,
+) {
     let texture_handle = asset_server.load("tiles.png");
     let map_size = TilemapSize {
         x: config.map_width,
         y: config.map_height,
     };
-    let tilemap_entity = commands.spawn_empty().id();
+    let tilemap_entity = commands.spawn(ChildOf(level_root)).id();
     let mut tile_storage = TileStorage::empty(map_size);
     let tile_size = config.tile_size;
 
@@ -85,6 +123,8 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer, config: &W
                     Transform::from_xyz(world_position.x, world_position.y, 0.4),
                     RigidBody::Static,
                     Collider::rectangle(tile_size, tile_size),
+                    WorldObject::new(WorldObjectKind::Tile),
+                    ChildOf(level_root),
                 ))
                 .id();
 
@@ -110,7 +150,7 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer, config: &W
     });
 }
 
-fn spawn_walls(commands: &mut Commands, config: &WorldConfig) {
+fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity) {
     let half_width = config.half_width();
     let wall_thickness = config.wall_thickness;
     let wall_height = config.wall_height;
@@ -120,6 +160,8 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig) {
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
         Transform::from_xyz(-half_width - wall_thickness / 2.0, 0.0, 0.4),
+        WorldObject::new(WorldObjectKind::Wall),
+        ChildOf(level_root),
     ));
 
     // Правая стена
@@ -127,6 +169,8 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig) {
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
         Transform::from_xyz(half_width + wall_thickness / 2.0, 0.0, 0.4),
+        WorldObject::new(WorldObjectKind::Wall),
+        ChildOf(level_root),
     ));
 }
 
@@ -135,6 +179,7 @@ fn spawn_platforms(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
     config: &WorldConfig,
+    level_root: Entity,
 ) {
     let mut rng = SimpleRng::new(config.seed);
 
@@ -157,6 +202,8 @@ fn spawn_platforms(
             Transform::from_xyz(x, y, 0.4),
             RigidBody::Static,
             Collider::rectangle(width, height),
+            WorldObject::new(WorldObjectKind::StaticPlatform),
+            ChildOf(level_root),
         ));
     }
 
@@ -186,7 +233,16 @@ fn spawn_platforms(
                 min_y,
                 max_y,
             },
+            WorldObject::new(WorldObjectKind::MovingPlatform),
+            ChildOf(level_root),
         ));
+    }
+}
+
+fn cleanup_world(mut commands: Commands, query: Query<Entity, With<LevelRoot>>) {
+    for entity in &query {
+        // Bevy 0.20 при despawn корня автоматически удаляет потомков.
+        commands.entity(entity).despawn();
     }
 }
 
