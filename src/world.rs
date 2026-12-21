@@ -23,7 +23,6 @@ struct MovingPlatform {
     max_y: f32,
 }
 
-/// Простой детерминированный ГПСЧ (без внешних зависимостей)
 struct SimpleRng(u64);
 
 impl SimpleRng {
@@ -52,19 +51,20 @@ fn spawn_world(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     spawn_tilemap(&mut commands, &asset_server);
+    spawn_walls(&mut commands);
     spawn_platforms(&mut commands, &mut meshes, &mut materials);
 }
 
 fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
     let texture_handle = asset_server.load("tiles.png");
-    let map_size = TilemapSize { x: 20, y: 15 };
+    // Увеличиваем карту, чтобы заполнить экран
+    let map_size = TilemapSize { x: 40, y: 25 };
     let tilemap_entity = commands.spawn_empty().id();
     let mut tile_storage = TileStorage::empty(map_size);
     let tile_size = 32.0_f32;
 
     for x in 0..map_size.x {
         for y in 0..map_size.y {
-            // Земля внизу
             let is_solid = y < 3;
             if !is_solid {
                 continue;
@@ -82,7 +82,7 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
                         texture_index: TileTextureIndex(0),
                         ..Default::default()
                     },
-                    Transform::from_xyz(world_x, world_y, 0.0),
+                    Transform::from_xyz(world_x, world_y, 0.4),
                     RigidBody::Static,
                     Collider::rectangle(tile_size, tile_size),
                 ))
@@ -107,6 +107,27 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
     });
 }
 
+fn spawn_walls(commands: &mut Commands) {
+    // Ширина карты: 40 * 32 = 1280, половина = 640
+    let half_width = 640.0;
+    let wall_thickness = 32.0;
+    let wall_height = 2000.0;
+
+    // Левая стена
+    commands.spawn((
+        RigidBody::Static,
+        Collider::rectangle(wall_thickness, wall_height),
+        Transform::from_xyz(-half_width - wall_thickness / 2.0, 0.0, 0.4),
+    ));
+
+    // Правая стена
+    commands.spawn((
+        RigidBody::Static,
+        Collider::rectangle(wall_thickness, wall_height),
+        Transform::from_xyz(half_width + wall_thickness / 2.0, 0.0, 0.4),
+    ));
+}
+
 fn spawn_platforms(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -118,13 +139,14 @@ fn spawn_platforms(
         .unwrap_or(42);
     let mut rng = SimpleRng::new(seed);
 
-    // Статические платформы на разных высотах
+    // Статические платформы (координаты в пределах новой карты)
     let static_platforms = [
-        (-220.0, -40.0, 110.0),
-        (180.0, 20.0, 120.0),
-        (-60.0, 90.0, 100.0),
-        (260.0, 140.0, 90.0),
-        (-260.0, 160.0, 90.0),
+        (-400.0, -80.0, 110.0),
+        (300.0, -20.0, 120.0),
+        (-100.0, 80.0, 100.0),
+        (450.0, 150.0, 90.0),
+        (-450.0, 180.0, 90.0),
+        (0.0, 220.0, 100.0),
     ];
     let static_color = materials.add(Color::srgb(0.35, 0.65, 0.35));
 
@@ -139,16 +161,16 @@ fn spawn_platforms(
         ));
     }
 
-    // Движущиеся вверх-вниз платформы со случайной скоростью
+    // Движущиеся платформы
     let moving_color = materials.add(Color::srgb(0.85, 0.55, 0.2));
     let count = 7;
 
     for i in 0..count {
         let width = rng.range(80.0, 140.0);
         let height = 20.0;
-        let x = -280.0 + (560.0 / (count as f32 - 1.0)) * (i as f32) + rng.range(-20.0, 20.0);
-        let min_y = rng.range(-100.0, -20.0);
-        let max_y = rng.range(120.0, 230.0);
+        let x = -500.0 + (1000.0 / (count as f32 - 1.0)) * (i as f32) + rng.range(-30.0, 30.0);
+        let min_y = rng.range(-150.0, -40.0);
+        let max_y = rng.range(150.0, 280.0);
         let start_y = rng.range(min_y + 10.0, max_y - 10.0);
         let speed = rng.range(45.0, 115.0);
         let direction = if i % 2 == 0 { 1.0 } else { -1.0 };

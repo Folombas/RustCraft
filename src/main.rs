@@ -1,9 +1,11 @@
 use bevy::prelude::*;
+use bevy::window::{MonitorSelection, WindowMode, WindowPlugin, PrimaryWindow};
 use bevy_ecs_tilemap::prelude::*;
 
 mod menu;
 mod physics;
 mod player;
+mod sky;
 mod world;
 
 fn main() {
@@ -11,16 +13,19 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "RustCraft".into(),
-                resolution: (800, 600).into(),
+                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+                resizable: true,
                 ..default()
             }),
             ..default()
         }))
+        .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
         .add_plugins(TilemapPlugin)
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(physics::PhysicsPlugin)
+        .add_plugins(sky::SkyPlugin)
         .add_systems(Startup, setup_camera)
         .run();
 }
