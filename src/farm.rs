@@ -5,6 +5,7 @@ use crate::inventory::Inventory;
 use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
+use crate::terrain;
 
 pub const CARROT_GROW_SECONDS: f32 = 12.0;
 pub const CARROT_HARVEST_RADIUS: f32 = 70.0;
@@ -106,7 +107,11 @@ pub fn spawn_farm(
                     custom_size: Some(Vec2::new(spec.width, 40.0)),
                     ..default()
                 },
-                Transform::from_xyz(spec.x, config.ground_y() + 20.0, layers::FARM),
+                Transform::from_xyz(
+                    spec.x,
+                    terrain::terrain_height(config, spec.x) + 20.0,
+                    layers::FARM,
+                ),
                 Visibility::default(),
                 InheritedVisibility::default(),
                 ViewVisibility::default(),

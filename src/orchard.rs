@@ -6,7 +6,7 @@ use crate::inventory::Inventory;
 use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
-use crate::world::PlatformAnchor;
+use crate::terrain;
 
 pub struct OrchardPlugin;
 
@@ -42,13 +42,12 @@ pub(crate) fn in_collection_range(player: Vec2, apple: Vec2) -> bool {
     player.distance(apple) <= COLLECTION_RADIUS
 }
 
-/// Создаёт дерево на земле и на широких платформах. Дочерние яблоки наследуют
-/// движение платформы, поэтому сад не отрывается от опоры.
+/// Создаёт яблоневый сад на непрерывном рельефе. Яблоки являются детьми дерева,
+/// поэтому всегда остаются привязанными к своей опоре.
 pub fn spawn_orchard(
     commands: &mut Commands,
     asset_server: &AssetServer,
     config: &WorldConfig,
-    anchors: &[PlatformAnchor],
     level_root: Entity,
 ) {
     // Дерево рядом со spawn гарантирует доступный первый урожай.
@@ -56,22 +55,18 @@ pub fn spawn_orchard(
         commands,
         asset_server,
         level_root,
-        Vec2::new(-120.0, config.ground_y() + 70.0),
-        0.0,
+        Vec2::new(-120.0, terrain::terrain_height(config, -120.0) + 70.0),
+        layers::TREE,
         5,
     );
 
-    for anchor in anchors
-        .iter()
-        .filter(|anchor| anchor.width >= 170.0)
-        .take(4)
-    {
+    for x in [-1600.0, -2000.0, 2000.0, 3000.0] {
         spawn_tree(
             commands,
             asset_server,
-            anchor.entity,
-            Vec2::new(0.0, anchor.height / 2.0 + 70.0),
-            anchor.z,
+            level_root,
+            Vec2::new(x, terrain::terrain_height(config, x) + 70.0),
+            layers::TREE,
             5,
         );
     }
@@ -82,7 +77,7 @@ fn spawn_tree(
     asset_server: &AssetServer,
     parent: Entity,
     local_position: Vec2,
-    parent_z: f32,
+    z: f32,
     apple_count: u32,
 ) -> Entity {
     let tree_size = Vec2::new(80.0, 140.0);
@@ -97,7 +92,7 @@ fn spawn_tree(
                 custom_size: Some(tree_size),
                 ..default()
             },
-            Transform::from_xyz(local_position.x, local_position.y, layers::TREE - parent_z),
+            Transform::from_xyz(local_position.x, local_position.y, z),
             Visibility::default(),
             InheritedVisibility::default(),
             ViewVisibility::default(),

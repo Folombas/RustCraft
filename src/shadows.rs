@@ -2,9 +2,11 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
+use crate::config::WorldConfig;
 use crate::layers;
 use crate::menu::GameState;
 use crate::sky::SunLight;
+use crate::terrain;
 
 pub struct ShadowsPlugin;
 
@@ -23,7 +25,6 @@ pub struct ShadowTarget;
 pub struct ShadowBlob {
     pub target: Entity,
     pub size: Vec2,
-    pub ground_y: f32,
 }
 
 pub fn spawn_shadow(
@@ -31,20 +32,15 @@ pub fn spawn_shadow(
     asset_server: &AssetServer,
     target: Entity,
     size: Vec2,
-    ground_y: f32,
 ) {
     commands.spawn((
-        ShadowBlob {
-            target,
-            size,
-            ground_y,
-        },
+        ShadowBlob { target, size },
         Sprite {
             image: asset_server.load("shadows/blob.png"),
             custom_size: Some(Vec2::ONE),
             ..default()
         },
-        Transform::from_xyz(0.0, ground_y, layers::SHADOW),
+        Transform::from_xyz(0.0, 0.0, layers::SHADOW),
     ));
 }
 
@@ -57,6 +53,7 @@ fn cleanup_shadows(mut commands: Commands, query: Query<Entity, With<ShadowBlob>
 #[allow(clippy::type_complexity)] // Query намеренно разделяет цели и тени через маркеры.
 fn update_shadows(
     light: Res<SunLight>,
+    config: Res<WorldConfig>,
     target_query: Query<(Entity, &Transform), (With<ShadowTarget>, Without<ShadowBlob>)>,
     mut shadow_query: Query<(&ShadowBlob, &mut Transform, &mut Sprite), Without<ShadowTarget>>,
 ) {
@@ -71,13 +68,15 @@ fn update_shadows(
             continue;
         };
 
-        let height = (target.y - blob.ground_y).max(0.0);
+        // Тень следует за реальным склоном, а не за плоской линией spawn.
+        let ground_y = terrain::terrain_height(&config, target.x);
+        let height = (target.y - ground_y).max(0.0);
         let spread = 1.0 + height / 250.0;
         let offset_x = -light.direction.x * height * 0.45;
         let alpha = (light.intensity * 0.28 / (1.0 + height / 180.0)).clamp(0.0, 0.28);
 
         transform.translation.x = target.x + offset_x;
-        transform.translation.y = blob.ground_y + 2.0;
+        transform.translation.y = ground_y + 2.0;
         transform.scale = Vec3::new(blob.size.x * spread, blob.size.y * spread, 1.0);
         sprite.color.set_alpha(alpha);
     }

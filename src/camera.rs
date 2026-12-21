@@ -42,13 +42,32 @@ impl Default for CameraRig {
         Self {
             follow_speed: 5.0,
             look_ahead: 80.0,
-            vertical_offset: 40.0,
+            vertical_offset: 0.0,
         }
     }
 }
 
-fn spawn_camera(mut commands: Commands) {
-    commands.spawn((Camera2d, MainCamera, Transform::from_xyz(0.0, 0.0, 1000.0)));
+fn spawn_camera(
+    mut commands: Commands,
+    config: Res<WorldConfig>,
+    window_query: Query<&Window, With<PrimaryWindow>>,
+) {
+    let height = window_query
+        .single()
+        .map(|window| window.height())
+        .unwrap_or(1080.0);
+    let initial_y = config.ground_y() + camera_frame_offset(height);
+    commands.spawn((
+        Camera2d,
+        MainCamera,
+        Transform::from_xyz(0.0, initial_y, 1000.0),
+    ));
+}
+
+/// На старте линия травы находится на 60% высоты экрана: нижние 40%
+/// показывают подземелье. Offset учитывает центр collider игрока.
+pub(crate) fn camera_frame_offset(viewport_height: f32) -> f32 {
+    (viewport_height * 0.1 - 46.0).max(0.0)
 }
 
 fn sync_camera_position(
@@ -87,7 +106,10 @@ pub(crate) fn follow_camera(
         .unwrap_or((1920.0, 1080.0));
 
     let target = player_transform.translation.truncate()
-        + Vec2::new(player.facing * rig.look_ahead, rig.vertical_offset);
+        + Vec2::new(
+            player.facing * rig.look_ahead,
+            camera_frame_offset(height) + rig.vertical_offset,
+        );
     let desired = clamp_camera_position(target, Vec2::new(width, height), config.world_size());
     let current = camera_transform.translation.truncate();
     let blend = (1.0 - (-rig.follow_speed * time.delta_secs()).exp()).clamp(0.0, 1.0);

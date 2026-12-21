@@ -4,7 +4,10 @@ use bevy::prelude::*;
 
 use crate::animation::next_animation_frame;
 use crate::background::{mountain_base_position, parallax_position};
-use crate::camera::clamp_camera_position;
+use crate::biome::{
+    AtmosphereLayer, TerrainBiome, atmosphere_layer, atmosphere_star_visibility, terrain_biome,
+};
+use crate::camera::{camera_frame_offset, clamp_camera_position};
 use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
 use crate::farm::{CARROT_GROW_SECONDS, CarrotPlant, farm_plot_specs, in_harvest_range};
@@ -19,9 +22,11 @@ use crate::orchard::in_collection_range;
 use crate::pet::{PET_TAMING_CARROTS, Pet};
 use crate::player::{Player, cleanup_player, has_ground_contact};
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
-use crate::world::{
-    LevelRoot, SimpleRng, cleanup_world, moving_platform_specs, static_platform_specs,
+use crate::terrain::{
+    CAVE_ENTRANCE_X, MAX_TERRAIN_SLOPE, SimpleRng, heightfield_heights, in_cave_entrance,
+    terrain_height, terrain_segments,
 };
+use crate::world::{LevelRoot, cleanup_world};
 
 fn assert_close(actual: f32, expected: f32) {
     assert!(
@@ -82,12 +87,10 @@ fn rng_covers_the_full_requested_range() {
 fn default_world_coordinates_are_centered() {
     let config = WorldConfig::default();
 
-    assert_eq!(config.world_size(), Vec2::new(3840.0, 1920.0));
-    assert_eq!(config.half_width(), 1920.0);
-    assert_eq!(config.tile_center(0, 0), Vec2::new(-1904.0, -944.0));
-    assert_eq!(config.tile_center(119, 59), Vec2::new(1904.0, 944.0));
-    assert_eq!(config.ground_y(), -864.0);
-    assert_eq!(config.player_spawn, Vec2::new(0.0, -764.0));
+    assert_eq!(config.world_size(), Vec2::new(7680.0, 4800.0));
+    assert_eq!(config.half_width(), 3840.0);
+    assert_eq!(config.ground_y(), -608.0);
+    assert_eq!(config.player_spawn, Vec2::new(0.0, -562.0));
 }
 
 #[test]
@@ -100,8 +103,6 @@ fn custom_world_size_updates_coordinates_and_walls() {
 
     assert_eq!(config.world_size(), Vec2::new(640.0, 480.0));
     assert_eq!(config.half_width(), 320.0);
-    assert_eq!(config.tile_center(0, 0), Vec2::new(-304.0, -224.0));
-    assert_eq!(config.tile_center(19, 14), Vec2::new(304.0, 224.0));
 }
 
 #[test]
@@ -162,27 +163,59 @@ fn apple_collection_uses_a_forgiving_radius() {
 }
 
 #[test]
-fn platform_layout_has_varied_sizes_and_vertical_speeds() {
+fn terrain_is_continuous_and_never_exceeds_thirty_percent_slope() {
     let config = WorldConfig::default();
-    let static_specs = static_platform_specs(&config);
-    assert!(static_specs.len() >= 8);
-    assert!(static_specs.iter().any(|spec| spec.width <= 80.0));
-    assert!(static_specs.iter().any(|spec| spec.width >= 200.0));
-    assert!(static_specs.iter().any(|spec| spec.height <= 12.0));
-    assert!(static_specs.iter().any(|spec| spec.height >= 48.0));
+    let segments = terrain_segments(&config);
+    assert!(segments.len() > 100);
 
-    let moving = moving_platform_specs(&config, config.seed);
-    assert_eq!(moving.len(), 10);
-    assert_eq!(moving, moving_platform_specs(&config, config.seed));
-    assert!(moving.iter().any(|spec| spec.speed <= 28.0));
-    assert!(moving.iter().any(|spec| spec.speed >= 145.0));
-    assert!(moving.iter().any(|spec| spec.height == 12.0));
-    assert!(moving.iter().any(|spec| spec.height == 44.0));
-    for spec in moving {
-        assert!(spec.min_y < spec.start_y);
-        assert!(spec.start_y < spec.max_y);
-        assert!(spec.width >= 64.0 && spec.width <= 180.0);
+    for segment in segments {
+        assert!(segment.delta().x > 0.0);
+        assert!(
+            segment.slope() <= MAX_TERRAIN_SLOPE + 0.0001,
+            "too steep segment: {:?}",
+            segment
+        );
     }
+
+    assert_close(terrain_height(&config, 0.0), config.ground_y());
+    assert!(terrain_height(&config, 3000.0) > config.ground_y());
+}
+
+#[test]
+fn heightfield_preserves_range_endpoints_and_slope_limit() {
+    let config = WorldConfig::default();
+    let min_x = -820.0;
+    let max_x = 3840.0;
+    let heights = heightfield_heights(&config, min_x, max_x);
+    assert!(heights.len() > 100);
+    assert_close(heights[0], terrain_height(&config, min_x));
+    assert_close(*heights.last().unwrap(), terrain_height(&config, max_x));
+
+    let width = max_x - min_x;
+    let step = width / (heights.len() - 1) as f32;
+    for pair in heights.windows(2) {
+        assert!((pair[1] - pair[0]).abs() / step <= MAX_TERRAIN_SLOPE + 0.0001);
+    }
+}
+
+#[test]
+fn cave_entrance_is_inside_the_flat_spawn_area() {
+    assert!(in_cave_entrance(CAVE_ENTRANCE_X));
+    assert!(!in_cave_entrance(0.0));
+    assert_close(
+        terrain_height(&WorldConfig::default(), CAVE_ENTRANCE_X),
+        -608.0,
+    );
+}
+
+#[test]
+fn startup_camera_places_surface_at_forty_percent_from_bottom() {
+    let config = WorldConfig::default();
+    let viewport_height = 1440.0;
+    let camera_y = config.player_spawn.y + camera_frame_offset(viewport_height);
+    let surface_from_bottom =
+        (config.ground_y() - (camera_y - viewport_height / 2.0)) / viewport_height;
+    assert_close(surface_from_bottom, 0.4);
 }
 
 #[test]
@@ -218,15 +251,27 @@ fn parallax_layers_have_independent_motion_rates() {
 }
 
 #[test]
-fn mountain_horizon_follows_window_height() {
-    assert_eq!(
-        mountain_base_position(0.0, 470.0, 900.0),
-        Vec2::new(0.0, -245.0)
-    );
-    assert_eq!(
-        mountain_base_position(0.0, 470.0, 1440.0),
-        Vec2::new(0.0, -515.0)
-    );
+fn mountain_horizon_is_anchored_to_the_world_surface() {
+    let surface_y = -608.0;
+    let base = mountain_base_position(0.0, 470.0, surface_y);
+    assert_close(base.y - 470.0 / 2.0, surface_y - 30.0);
+}
+
+#[test]
+fn biomes_and_atmosphere_layers_follow_altitude() {
+    assert_eq!(terrain_biome(0.0), TerrainBiome::Meadow);
+    assert_eq!(terrain_biome(150.0), TerrainBiome::Forest);
+    assert_eq!(terrain_biome(300.0), TerrainBiome::Alpine);
+    assert_eq!(terrain_biome(450.0), TerrainBiome::Snow);
+
+    assert_eq!(atmosphere_layer(-100.0), AtmosphereLayer::Underground);
+    assert_eq!(atmosphere_layer(0.0), AtmosphereLayer::Troposphere);
+    assert_eq!(atmosphere_layer(700.0), AtmosphereLayer::Stratosphere);
+    assert_eq!(atmosphere_layer(1300.0), AtmosphereLayer::Mesosphere);
+    assert_eq!(atmosphere_layer(1900.0), AtmosphereLayer::Thermosphere);
+    assert_eq!(atmosphere_layer(2300.0), AtmosphereLayer::Exosphere);
+    assert_eq!(atmosphere_layer(2700.0), AtmosphereLayer::Orbit);
+    assert_close(atmosphere_star_visibility(1800.0), 1.0);
 }
 
 #[test]
@@ -272,11 +317,14 @@ fn light_and_star_visibility_respect_cycle_boundaries() {
 fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
     const {
         assert!(layers::MOUNTAINS_FAR < layers::MOUNTAINS_NEAR);
-        assert!(layers::MOUNTAINS_NEAR < layers::TILEMAP);
+        assert!(layers::MOUNTAINS_NEAR < layers::UNDERGROUND);
+        assert!(layers::UNDERGROUND < layers::CAVE);
+        assert!(layers::CAVE < layers::RIVER);
+        assert!(layers::RIVER < layers::TILEMAP);
+        assert!(layers::TILEMAP < layers::BIOME_DECOR);
+        assert!(layers::BIOME_DECOR < layers::SHADOW);
         assert!(layers::TILEMAP < layers::SHADOW);
-        assert!(layers::STATIC_PLATFORM < layers::SHADOW);
-        assert!(layers::SHADOW < layers::MOVING_PLATFORM);
-        assert!(layers::MOVING_PLATFORM < layers::STATION);
+        assert!(layers::SHADOW < layers::STATION);
         assert!(layers::STATION < layers::TREE);
         assert!(layers::TREE < layers::FARM);
         assert!(layers::FARM < layers::APPLE);
@@ -284,7 +332,8 @@ fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
         assert!(layers::CARROT < layers::PET);
         assert!(layers::PET < layers::ROBOT);
         assert!(layers::ROBOT < layers::PLAYER);
-        assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
+        assert!(layers::PLAYER < layers::SATELLITE);
+        assert!(layers::SATELLITE < layers::NIGHT_OVERLAY);
         assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
         assert!(layers::NIGHT_OVERLAY < layers::SKY);
     }

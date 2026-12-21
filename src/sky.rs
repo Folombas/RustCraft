@@ -3,7 +3,9 @@ use bevy::window::PrimaryWindow;
 use std::f32::consts::PI;
 use std::time::Duration;
 
+use crate::biome;
 use crate::camera::CameraPosition;
+use crate::config::WorldConfig;
 use crate::layers;
 
 pub const DAY_CYCLE_SECONDS: f32 = 1440.0;
@@ -225,7 +227,8 @@ fn spawn_clouds(
 fn move_clouds(
     time: Res<Time>,
     camera_position: Res<CameraPosition>,
-    mut query: Query<(&mut Cloud, &mut Transform)>,
+    config: Res<WorldConfig>,
+    mut query: Query<(&mut Cloud, &mut Transform, &mut Sprite)>,
     window_query: Query<&Window, With<PrimaryWindow>>,
 ) {
     let Ok(window) = window_query.single() else {
@@ -234,7 +237,18 @@ fn move_clouds(
     let width = window.width().max(1.0);
     let height = window.height().max(1.0);
 
-    for (mut cloud, mut transform) in &mut query {
+    let relative_height = camera_position.0.y - config.ground_y();
+    let cloud_visibility = if biome::atmosphere_layer(relative_height)
+        == biome::AtmosphereLayer::Underground
+        || relative_height > 1200.0
+    {
+        0.0
+    } else {
+        1.0
+    };
+
+    for (mut cloud, mut transform, mut sprite) in &mut query {
+        sprite.color.set_alpha(0.75 * cloud_visibility);
         // Медленное движение облаков и нормализованная скорость независимо от окна.
         cloud.x_frac += cloud.speed * time.delta_secs() * 0.35 / width;
         let margin = (cloud.width * 0.5 + 200.0) / width;
@@ -255,11 +269,12 @@ fn move_clouds(
 fn update_sky(
     time: Res<Time>,
     camera_position: Res<CameraPosition>,
+    config: Res<WorldConfig>,
     mut cycle: ResMut<DayNightCycle>,
     mut clear_color: ResMut<ClearColor>,
     mut sun_light: ResMut<SunLight>,
-    mut sun_query: Query<&mut Transform, (With<Sun>, Without<Moon>)>,
-    mut moon_query: Query<&mut Transform, (With<Moon>, Without<Sun>)>,
+    mut sun_query: Query<(&mut Sprite, &mut Transform), (With<Sun>, Without<Moon>)>,
+    mut moon_query: Query<(&mut Sprite, &mut Transform), (With<Moon>, Without<Sun>)>,
     mut star_query: Query<(&mut Sprite, &mut Star, &mut Transform), (Without<Sun>, Without<Moon>)>,
     mut overlay_query: Query<
         (&mut Sprite, &mut Transform),
@@ -278,10 +293,15 @@ fn update_sky(
 
     let (width, height) = window_size(&window_query);
 
-    clear_color.0 = sample_sky(t);
+    let relative_height = camera_position.0.y - config.ground_y();
+    let underground =
+        biome::atmosphere_layer(relative_height) == biome::AtmosphereLayer::Underground;
+    let sky_visibility = if underground { 0.0 } else { 1.0 };
+    clear_color.0 = biome::atmosphere_color(relative_height, sample_sky(t));
 
     let light = sample_light(t);
-    let star_vis = star_visibility(t);
+    let star_vis = (star_visibility(t).max(biome::atmosphere_star_visibility(relative_height)))
+        * sky_visibility;
 
     for (mut sprite, star, mut transform) in &mut star_query {
         sprite.color.set_alpha(star_vis);
@@ -289,7 +309,11 @@ fn update_sky(
         transform.translation.y = star.y_frac * height + camera_position.0.y;
     }
 
-    let overlay_alpha = (1.0 - light) * 0.55;
+    let overlay_alpha = if underground {
+        0.0
+    } else {
+        (1.0 - light) * 0.55
+    };
     for (mut sprite, mut transform) in overlay_query.iter_mut() {
         sprite.color.set_alpha(overlay_alpha);
         sprite.custom_size = Some(Vec2::new(width * 2.0, height * 2.0));
@@ -311,7 +335,10 @@ fn update_sky(
     }
     sun_light.intensity = light;
 
-    if let Ok(mut transform) = sun_query.single_mut() {
+    if let Ok((mut sprite, mut transform)) = sun_query.single_mut() {
+        sprite
+            .color
+            .set_alpha(if is_day { sky_visibility } else { 0.0 });
         if is_day {
             transform.translation.x = arc_x + camera_position.0.x;
             transform.translation.y = arc_y + camera_position.0.y;
@@ -321,7 +348,10 @@ fn update_sky(
         }
     }
 
-    if let Ok(mut transform) = moon_query.single_mut() {
+    if let Ok((mut sprite, mut transform)) = moon_query.single_mut() {
+        sprite
+            .color
+            .set_alpha(if !is_day { sky_visibility } else { 0.0 });
         if !is_day {
             transform.translation.x = arc_x + camera_position.0.x;
             transform.translation.y = arc_y + camera_position.0.y;

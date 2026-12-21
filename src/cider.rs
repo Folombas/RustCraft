@@ -8,6 +8,7 @@ use crate::inventory::Inventory;
 use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
+use crate::terrain;
 
 pub const BREW_DURATION_SECONDS: f32 = 6.0;
 const STATION_INTERACTION_RADIUS: f32 = 140.0;
@@ -126,7 +127,7 @@ pub fn spawn_cider_station(
         },
         Transform::from_xyz(
             180.0,
-            config.ground_y() + barrel_size.y / 2.0,
+            terrain::terrain_height(config, 180.0) + barrel_size.y / 2.0,
             layers::STATION,
         ),
         Visibility::default(),

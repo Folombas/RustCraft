@@ -6,6 +6,7 @@ use bevy_ecs_tilemap::prelude::*;
 mod animation;
 mod audio;
 mod background;
+mod biome;
 mod camera;
 mod cider;
 mod config;
@@ -22,6 +23,7 @@ mod player;
 mod robot;
 mod shadows;
 mod sky;
+mod terrain;
 mod tools;
 mod world;
 
@@ -60,6 +62,7 @@ fn main() {
         .add_plugins(pet::PetPlugin)
         .add_plugins(robot::RobotPlugin)
         .add_plugins(world::WorldPlugin)
+        .add_plugins(biome::BiomePlugin)
         .add_plugins(farm::FarmPlugin)
         .add_plugins(orchard::OrchardPlugin)
         .add_plugins(cider::CiderPlugin)

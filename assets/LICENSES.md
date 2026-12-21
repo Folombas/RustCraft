@@ -153,3 +153,8 @@ Source: https://github.com/liberationfonts
 - `resources/stick.png` — original pixel branch created for the initial crafting recipe.
 
 The original `assets/tiles.png` placeholder has been replaced by the atlas.
+
+## Original biome pixel art
+
+`assets/biomes/*.png` — original pixel art created for RustCraft in this project.
+No external asset license is required for these files.

@@ -8,6 +8,7 @@ use crate::inventory::{Inventory, Tool};
 use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
+use crate::terrain;
 use crate::tools::{CraftingState, ToolState};
 
 pub const TREE_HITS: u32 = 3;
@@ -268,7 +269,11 @@ pub fn spawn_resource_nodes(
                 custom_size: Some(size),
                 ..default()
             },
-            Transform::from_xyz(x, config.ground_y() + size.y / 2.0, layers::RESOURCE),
+            Transform::from_xyz(
+                x,
+                terrain::terrain_height(config, x) + size.y / 2.0,
+                layers::RESOURCE,
+            ),
             Visibility::default(),
             InheritedVisibility::default(),
             ViewVisibility::default(),

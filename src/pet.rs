@@ -7,6 +7,7 @@ use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
 use crate::shadows::{ShadowTarget, spawn_shadow};
+use crate::terrain;
 
 pub const PET_TAMING_CARROTS: u32 = 3;
 pub const PET_FULLNESS_MAX: f32 = 100.0;
@@ -157,7 +158,7 @@ fn spawn_pet(
             ShadowTarget,
             Transform::from_xyz(
                 config.player_spawn.x - 100.0,
-                config.ground_y() + 23.0,
+                terrain::terrain_height(&config, config.player_spawn.x - 100.0) + 23.0,
                 layers::PET,
             ),
             Visibility::default(),
@@ -213,7 +214,6 @@ fn spawn_pet(
         &asset_server,
         pet_entity,
         Vec2::new(44.0, 12.0),
-        config.ground_y(),
     );
 }
 

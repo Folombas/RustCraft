@@ -180,7 +180,6 @@ fn spawn_player(
         &asset_server,
         player_entity,
         Vec2::new(54.0, 14.0),
-        config.ground_y(),
     );
 }
 
