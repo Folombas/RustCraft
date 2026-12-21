@@ -5,6 +5,7 @@ use bevy_ecs_tilemap::prelude::*;
 use crate::config::WorldConfig;
 use crate::layers;
 use crate::menu::GameState;
+use crate::shadows::{ShadowTarget, spawn_shadow};
 
 pub struct WorldPlugin;
 
@@ -68,24 +69,37 @@ impl SimpleRng {
     }
 }
 
-fn spawn_world(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-    config: Res<WorldConfig>,
-) {
-    let level_root = commands.spawn((LevelRoot, Transform::default())).id();
+fn spawn_world(mut commands: Commands, asset_server: Res<AssetServer>, config: Res<WorldConfig>) {
+    let level_root = commands
+        .spawn((
+            LevelRoot,
+            Transform::default(),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
+        ))
+        .id();
+
+    // Закрывает фон под землёй и не даёт горам просвечивать снизу.
+    let ground_backdrop_height = config.world_size().y * 2.0;
+    commands.spawn((
+        Sprite::from_color(
+            // Цвет совпадает с основным оттенком dirt, поэтому нижняя
+            // граница тайлов не образует отдельную горизонтальную полосу.
+            Color::srgb(201.0 / 255.0, 152.0 / 255.0, 105.0 / 255.0),
+            Vec2::new(config.world_size().x + 400.0, ground_backdrop_height),
+        ),
+        Transform::from_xyz(
+            0.0,
+            config.ground_y() - ground_backdrop_height / 2.0,
+            layers::TILEMAP - 0.01,
+        ),
+        ChildOf(level_root),
+    ));
 
     spawn_tilemap(&mut commands, &asset_server, &config, level_root);
     spawn_walls(&mut commands, &config, level_root);
-    spawn_platforms(
-        &mut commands,
-        &mut meshes,
-        &mut materials,
-        &config,
-        level_root,
-    );
+    spawn_platforms(&mut commands, &asset_server, &config, level_root);
 }
 
 fn spawn_tilemap(
@@ -94,7 +108,11 @@ fn spawn_tilemap(
     config: &WorldConfig,
     level_root: Entity,
 ) {
-    let texture_handle = asset_server.load("tiles.png");
+    let texture_handles = vec![
+        asset_server.load("tiles/grass.png"),
+        asset_server.load("tiles/dirt.png"),
+        asset_server.load("tiles/platform.png"),
+    ];
     let map_size = TilemapSize {
         x: config.map_width,
         y: config.map_height,
@@ -112,13 +130,14 @@ fn spawn_tilemap(
 
             let tile_pos = TilePos { x, y };
             let world_position = config.tile_center(x, y);
+            let texture_index = if y == config.ground_rows - 1 { 0 } else { 1 };
 
             let tile_entity = commands
                 .spawn((
                     TileBundle {
                         position: tile_pos,
                         tilemap_id: TilemapId(tilemap_entity),
-                        texture_index: TileTextureIndex(0),
+                        texture_index: TileTextureIndex(texture_index),
                         ..Default::default()
                     },
                     Transform::from_xyz(world_position.x, world_position.y, layers::TILEMAP),
@@ -145,7 +164,7 @@ fn spawn_tilemap(
         map_type: TilemapType::Square,
         size: map_size,
         storage: tile_storage,
-        texture: TilemapTexture::Single(texture_handle),
+        texture: TilemapTexture::Vector(texture_handles),
         tile_size: tilemap_tile_size,
         anchor: TilemapAnchor::Center,
         ..Default::default()
@@ -157,7 +176,6 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
     let wall_thickness = config.wall_thickness;
     let wall_height = config.wall_height;
 
-    // Левая стена
     commands.spawn((
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
@@ -166,7 +184,6 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
         ChildOf(level_root),
     ));
 
-    // Правая стена
     commands.spawn((
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
@@ -178,72 +195,136 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
 
 fn spawn_platforms(
     commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<ColorMaterial>,
+    asset_server: &AssetServer,
     config: &WorldConfig,
     level_root: Entity,
 ) {
     let mut rng = SimpleRng::new(config.seed);
+    let platform_texture = asset_server.load("tiles/platform.png");
 
-    // Статические платформы (координаты в пределах новой карты)
+    // X задаётся долей половины мира, а Y — высотой над землёй.
+    // Поэтому изменение размера карты не ломает расположение платформ.
     let static_platforms = [
-        (-400.0, -80.0, 110.0),
-        (300.0, -20.0, 120.0),
-        (-100.0, 80.0, 100.0),
-        (450.0, 150.0, 90.0),
-        (-450.0, 180.0, 90.0),
-        (0.0, 220.0, 100.0),
+        (-0.75, 90.0, 110.0),
+        (-0.45, 170.0, 120.0),
+        (-0.15, 250.0, 100.0),
+        (0.20, 330.0, 90.0),
+        (0.55, 410.0, 90.0),
+        (0.85, 490.0, 100.0),
     ];
-    let static_color = materials.add(Color::srgb(0.35, 0.65, 0.35));
 
-    for (x, y, width) in static_platforms {
+    for (x_frac, height_above_ground, width) in static_platforms {
         let height = 20.0;
-        commands.spawn((
-            Mesh2d(meshes.add(Rectangle::new(width, height))),
-            MeshMaterial2d(static_color.clone()),
-            Transform::from_xyz(x, y, layers::STATIC_PLATFORM),
-            RigidBody::Static,
-            Collider::rectangle(width, height),
-            WorldObject::new(WorldObjectKind::StaticPlatform),
-            ChildOf(level_root),
-        ));
+        let x = x_frac * config.half_width();
+        let y = config.ground_y() + height_above_ground;
+        let entity = commands
+            .spawn((
+                Transform::from_xyz(x, y, layers::STATIC_PLATFORM),
+                Visibility::default(),
+                InheritedVisibility::default(),
+                ViewVisibility::default(),
+                RigidBody::Static,
+                Collider::rectangle(width, height),
+                WorldObject::new(WorldObjectKind::StaticPlatform),
+                ShadowTarget,
+                ChildOf(level_root),
+            ))
+            .id();
+        spawn_platform_visual(
+            commands,
+            entity,
+            &platform_texture,
+            width,
+            height,
+            config.tile_size,
+        );
+        spawn_shadow(
+            commands,
+            asset_server,
+            entity,
+            Vec2::new(width * 0.8, 8.0),
+            config.ground_y(),
+        );
     }
 
-    // Движущиеся платформы
-    let moving_color = materials.add(Color::srgb(0.85, 0.55, 0.2));
     let count = 7;
-
     for i in 0..count {
         let width = rng.range(80.0, 140.0);
         let height = 20.0;
-        let x = -500.0 + (1000.0 / (count as f32 - 1.0)) * (i as f32) + rng.range(-30.0, 30.0);
-        let min_y = rng.range(-150.0, -40.0);
-        let max_y = rng.range(150.0, 280.0);
+        let x = -0.8 * config.half_width()
+            + (1.6 * config.half_width() / (count as f32 - 1.0)) * (i as f32)
+            + rng.range(-30.0, 30.0);
+        let min_y = config.ground_y() + rng.range(70.0, 120.0);
+        let max_y = config.ground_y() + rng.range(240.0, 320.0);
         let start_y = rng.range(min_y + 10.0, max_y - 10.0);
         let speed = rng.range(45.0, 115.0);
         let direction = if i % 2 == 0 { 1.0 } else { -1.0 };
 
+        let entity = commands
+            .spawn((
+                Transform::from_xyz(x, start_y, layers::MOVING_PLATFORM),
+                Visibility::default(),
+                InheritedVisibility::default(),
+                ViewVisibility::default(),
+                RigidBody::Kinematic,
+                Collider::rectangle(width, height),
+                LinearVelocity(Vec2::new(0.0, speed * direction)),
+                MovingPlatform {
+                    speed,
+                    min_y,
+                    max_y,
+                },
+                WorldObject::new(WorldObjectKind::MovingPlatform),
+                ShadowTarget,
+                ChildOf(level_root),
+            ))
+            .id();
+        spawn_platform_visual(
+            commands,
+            entity,
+            &platform_texture,
+            width,
+            height,
+            config.tile_size,
+        );
+        spawn_shadow(
+            commands,
+            asset_server,
+            entity,
+            Vec2::new(width * 0.8, 8.0),
+            config.ground_y(),
+        );
+    }
+}
+
+/// Рисует платформу повторяющимися тайловыми спрайтами.
+/// Физика остаётся на корневой entity с одним collider.
+fn spawn_platform_visual(
+    commands: &mut Commands,
+    parent: Entity,
+    texture: &Handle<Image>,
+    width: f32,
+    height: f32,
+    tile_size: f32,
+) {
+    let count = (width / tile_size).ceil().max(1.0) as usize;
+    for i in 0..count {
+        let offset = i as f32 * tile_size;
+        let tile_width = (width - offset).min(tile_size);
         commands.spawn((
-            Mesh2d(meshes.add(Rectangle::new(width, height))),
-            MeshMaterial2d(moving_color.clone()),
-            Transform::from_xyz(x, start_y, layers::MOVING_PLATFORM),
-            RigidBody::Kinematic,
-            Collider::rectangle(width, height),
-            LinearVelocity(Vec2::new(0.0, speed * direction)),
-            MovingPlatform {
-                speed,
-                min_y,
-                max_y,
+            Sprite {
+                image: texture.clone(),
+                custom_size: Some(Vec2::new(tile_width, height)),
+                ..default()
             },
-            WorldObject::new(WorldObjectKind::MovingPlatform),
-            ChildOf(level_root),
+            Transform::from_xyz(-width / 2.0 + offset + tile_width / 2.0, 0.0, 0.0),
+            ChildOf(parent),
         ));
     }
 }
 
 pub(crate) fn cleanup_world(mut commands: Commands, query: Query<Entity, With<LevelRoot>>) {
     for entity in &query {
-        // Bevy 0.20 при despawn корня автоматически удаляет потомков.
         commands.entity(entity).despawn();
     }
 }

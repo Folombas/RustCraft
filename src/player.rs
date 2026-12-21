@@ -1,6 +1,7 @@
 use crate::config::WorldConfig;
 use crate::layers;
 use crate::menu::GameState;
+use crate::shadows::{ShadowTarget, spawn_shadow};
 use avian2d::math::RVec2;
 use avian2d::prelude::*;
 use bevy::prelude::*;
@@ -54,6 +55,7 @@ struct PacMouth;
 
 fn spawn_player(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     config: Res<WorldConfig>,
@@ -72,13 +74,14 @@ fn spawn_player(
     let eye_white_mesh = meshes.add(Circle::new(4.5));
     let pupil_mesh = meshes.add(Circle::new(2.2));
 
-    commands
+    let player_entity = commands
         .spawn((
             Player {
                 speed: 250.0,
                 jump_force: 480.0,
                 facing: 1.0,
             },
+            ShadowTarget,
             RigidBody::Dynamic,
             Collider::circle(16.0),
             // Немного меньший cast shape не задевает собственный collider.
@@ -89,11 +92,20 @@ fn spawn_player(
             JumpBuffer(0.0),
             LockedAxes::ROTATION_LOCKED,
             Transform::from_xyz(config.player_spawn.x, config.player_spawn.y, layers::PLAYER),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
         ))
         .with_children(|parent| {
             // Визуальная обёртка: её scale.x отвечает за направление взгляда
             parent
-                .spawn((PlayerVisual, Transform::default()))
+                .spawn((
+                    PlayerVisual,
+                    Transform::default(),
+                    Visibility::default(),
+                    InheritedVisibility::default(),
+                    ViewVisibility::default(),
+                ))
                 .with_children(|visual| {
                     // Жёлтое тело-круг
                     visual.spawn((
@@ -131,7 +143,16 @@ fn spawn_player(
                         Transform::from_xyz(7.5, 7.3, 0.3),
                     ));
                 });
-        });
+        })
+        .id();
+
+    spawn_shadow(
+        &mut commands,
+        &asset_server,
+        player_entity,
+        Vec2::new(30.0, 10.0),
+        config.ground_y(),
+    );
 }
 
 pub(crate) fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {

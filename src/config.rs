@@ -18,16 +18,20 @@ pub struct WorldConfig {
 
 impl Default for WorldConfig {
     fn default() -> Self {
-        Self {
-            map_width: 40,
-            map_height: 25,
+        let mut config = Self {
+            // Мир больше типичного fullscreen-окна, чтобы камера могла следовать
+            // за игроком по обеим осям.
+            map_width: 120,
+            map_height: 60,
             tile_size: 32.0,
             ground_rows: 3,
             wall_thickness: 32.0,
             wall_height: 2000.0,
-            player_spawn: Vec2::new(0.0, 180.0),
+            player_spawn: Vec2::ZERO,
             seed: 42,
-        }
+        };
+        config.player_spawn = Vec2::new(0.0, config.ground_y() + 100.0);
+        config
     }
 }
 
@@ -43,6 +47,14 @@ impl WorldConfig {
     /// Половина ширины мира, используемая для боковых стен.
     pub fn half_width(&self) -> f32 {
         self.world_size().x / 2.0
+    }
+
+    /// Верхняя граница земной поверхности в мировых координатах.
+    pub fn ground_y(&self) -> f32 {
+        if self.ground_rows == 0 {
+            return -self.world_size().y / 2.0;
+        }
+        self.tile_center(0, self.ground_rows - 1).y + self.tile_size / 2.0
     }
 
     /// Мировая позиция центра тайла при якорении TilemapAnchor::Center.

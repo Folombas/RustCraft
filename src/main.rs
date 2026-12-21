@@ -1,12 +1,16 @@
+use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
+mod background;
+mod camera;
 mod config;
 mod layers;
 mod menu;
 mod physics;
 mod player;
+mod shadows;
 mod sky;
 mod world;
 
@@ -15,27 +19,32 @@ mod tests;
 
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "RustCraft".into(),
-                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
-                resizable: true,
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "RustCraft".into(),
+                        mode: WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
+                        resizable: true,
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/assets").to_string(),
+                    ..default()
+                }),
+        )
         .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
         .insert_resource(config::WorldConfig::default())
         .add_plugins(TilemapPlugin)
+        .add_plugins(camera::CameraPlugin)
+        .add_plugins(background::BackgroundPlugin)
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(physics::PhysicsPlugin)
         .add_plugins(sky::SkyPlugin)
-        .add_systems(Startup, setup_camera)
+        .add_plugins(shadows::ShadowsPlugin)
         .run();
-}
-
-fn setup_camera(mut commands: Commands) {
-    commands.spawn(Camera2d);
 }

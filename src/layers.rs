@@ -1,9 +1,12 @@
 // Слои 2D-сцены от дальнейших к ближним:
-// тайловый мир и платформы < ночной оверлей < небесные объекты < UI.
+// горы < тайловый мир < тени < платформы и игрок < ночной оверлей < небо < UI.
 // Небо находится выше оверлея, поэтому его цвета не затемняются.
 
+pub const MOUNTAINS_FAR: f32 = 0.01;
+pub const MOUNTAINS_NEAR: f32 = 0.02;
 pub const TILEMAP: f32 = 0.1;
 pub const STATIC_PLATFORM: f32 = 0.2;
+pub const SHADOW: f32 = 0.25;
 pub const MOVING_PLATFORM: f32 = 0.3;
 pub const PLAYER: f32 = 0.4;
 pub const NIGHT_OVERLAY: f32 = 0.8;

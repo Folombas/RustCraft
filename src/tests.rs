@@ -2,10 +2,12 @@ use avian2d::math::RVec2;
 use avian2d::prelude::{ShapeHitData, ShapeHits};
 use bevy::prelude::*;
 
+use crate::background::{mountain_base_position, parallax_position};
+use crate::camera::clamp_camera_position;
 use crate::config::WorldConfig;
 use crate::layers;
 use crate::player::{Player, cleanup_player, has_ground_contact};
-use crate::sky::{sample_light, sample_sky, star_visibility};
+use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
 use crate::world::{LevelRoot, SimpleRng, cleanup_world};
 
 fn assert_close(actual: f32, expected: f32) {
@@ -67,10 +69,12 @@ fn rng_covers_the_full_requested_range() {
 fn default_world_coordinates_are_centered() {
     let config = WorldConfig::default();
 
-    assert_eq!(config.world_size(), Vec2::new(1280.0, 800.0));
-    assert_eq!(config.half_width(), 640.0);
-    assert_eq!(config.tile_center(0, 0), Vec2::new(-624.0, -384.0));
-    assert_eq!(config.tile_center(39, 24), Vec2::new(624.0, 384.0));
+    assert_eq!(config.world_size(), Vec2::new(3840.0, 1920.0));
+    assert_eq!(config.half_width(), 1920.0);
+    assert_eq!(config.tile_center(0, 0), Vec2::new(-1904.0, -944.0));
+    assert_eq!(config.tile_center(119, 59), Vec2::new(1904.0, 944.0));
+    assert_eq!(config.ground_y(), -864.0);
+    assert_eq!(config.player_spawn, Vec2::new(0.0, -764.0));
 }
 
 #[test]
@@ -85,6 +89,55 @@ fn custom_world_size_updates_coordinates_and_walls() {
     assert_eq!(config.half_width(), 320.0);
     assert_eq!(config.tile_center(0, 0), Vec2::new(-304.0, -224.0));
     assert_eq!(config.tile_center(19, 14), Vec2::new(304.0, 224.0));
+}
+
+#[test]
+fn camera_clamp_accounts_for_viewport_and_world_bounds() {
+    let world = Vec2::new(2560.0, 800.0);
+    let viewport = Vec2::new(800.0, 600.0);
+
+    assert_eq!(
+        clamp_camera_position(Vec2::new(9999.0, 9999.0), viewport, world),
+        Vec2::new(880.0, 100.0)
+    );
+    assert_eq!(
+        clamp_camera_position(Vec2::new(-9999.0, -9999.0), viewport, world),
+        Vec2::new(-880.0, -100.0)
+    );
+    assert_eq!(
+        clamp_camera_position(Vec2::new(100.0, 100.0), Vec2::new(3000.0, 1200.0), world,),
+        Vec2::ZERO
+    );
+}
+
+#[test]
+fn parallax_layers_have_independent_motion_rates() {
+    let camera = Vec2::new(100.0, 200.0);
+    let far = parallax_position(Vec2::ZERO, camera, 0.05);
+    let near = parallax_position(Vec2::ZERO, camera, 0.15);
+
+    assert_close(far.x, 95.0);
+    assert_close(near.x, 85.0);
+    assert_close(far.y, 190.0);
+    assert_close(near.y, 170.0);
+    assert_eq!(parallax_position(Vec2::ZERO, camera, 1.0), Vec2::ZERO);
+}
+
+#[test]
+fn mountain_horizon_follows_window_height() {
+    assert_eq!(
+        mountain_base_position(0.0, 470.0, 900.0),
+        Vec2::new(0.0, -245.0)
+    );
+    assert_eq!(
+        mountain_base_position(0.0, 470.0, 1440.0),
+        Vec2::new(0.0, -515.0)
+    );
+}
+
+#[test]
+fn day_cycle_is_intentionally_slow() {
+    assert_close(DAY_CYCLE_SECONDS, 1440.0);
 }
 
 #[test]
@@ -124,8 +177,11 @@ fn light_and_star_visibility_respect_cycle_boundaries() {
 #[test]
 fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
     const {
-        assert!(layers::TILEMAP < layers::NIGHT_OVERLAY);
-        assert!(layers::STATIC_PLATFORM < layers::NIGHT_OVERLAY);
+        assert!(layers::MOUNTAINS_FAR < layers::MOUNTAINS_NEAR);
+        assert!(layers::MOUNTAINS_NEAR < layers::TILEMAP);
+        assert!(layers::TILEMAP < layers::SHADOW);
+        assert!(layers::STATIC_PLATFORM < layers::SHADOW);
+        assert!(layers::SHADOW < layers::MOVING_PLATFORM);
         assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
         assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
         assert!(layers::NIGHT_OVERLAY < layers::SKY);
