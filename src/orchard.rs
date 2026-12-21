@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::config::WorldConfig;
+use crate::harvest::ChoppableTree;
 use crate::inventory::Inventory;
 use crate::layers;
 use crate::menu::GameState;
@@ -90,6 +91,7 @@ fn spawn_tree(
             AppleTree {
                 remaining: apple_count,
             },
+            ChoppableTree::new(),
             Sprite {
                 image: asset_server.load("orchard/tree_oak.png"),
                 custom_size: Some(tree_size),

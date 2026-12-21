@@ -183,7 +183,7 @@ fn spawn_pet(
                                 index: 0,
                             },
                         ),
-                        Transform::from_xyz(0.0, 3.0, 0.0).with_scale(Vec3::splat(2.0)),
+                        Transform::from_xyz(0.0, 9.5, 0.0).with_scale(Vec3::splat(2.5)),
                         SpriteAnimation::new(RABBIT_IDLE_FRAMES, 0.2),
                         Visibility::default(),
                         InheritedVisibility::default(),
@@ -198,7 +198,7 @@ fn spawn_pet(
                                 index: 0,
                             },
                         ),
-                        Transform::from_xyz(0.0, 3.0, 0.1).with_scale(Vec3::splat(2.0)),
+                        Transform::from_xyz(0.0, 9.5, 0.1).with_scale(Vec3::splat(2.5)),
                         SpriteAnimation::new(RABBIT_RUN_FRAMES, 1.0 / 12.0),
                         Visibility::Hidden,
                         InheritedVisibility::default(),
@@ -212,7 +212,7 @@ fn spawn_pet(
         &mut commands,
         &asset_server,
         pet_entity,
-        Vec2::new(36.0, 10.0),
+        Vec2::new(44.0, 12.0),
         config.ground_y(),
     );
 }
@@ -258,7 +258,7 @@ fn follow_pet(
             continue;
         }
 
-        let target = player_position + Vec2::new(-player.facing * 72.0, -13.0);
+        let target = player_position + Vec2::new(-player.facing * 82.0, -23.0);
         let offset = target - transform.translation.truncate();
         let distance = offset.length();
         pet.moving = distance > 8.0;

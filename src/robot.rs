@@ -48,7 +48,7 @@ fn spawn_robot(
             config.player_spawn.y + 100.0,
             layers::ROBOT,
         )
-        .with_scale(Vec3::splat(1.5)),
+        .with_scale(Vec3::splat(1.9)),
         Visibility::default(),
         InheritedVisibility::default(),
         ViewVisibility::default(),
@@ -67,7 +67,7 @@ fn follow_robot(
     };
     let player_position = player_transform.translation().truncate();
     let bob = (time.elapsed_secs() * 2.2).sin() * 8.0;
-    let target = player_position + Vec2::new(-player.facing * 70.0, 95.0 + bob);
+    let target = player_position + Vec2::new(-player.facing * 85.0, 110.0 + bob);
 
     for mut transform in &mut robot_query {
         let blend = (1.0 - (-3.0 * time.delta_secs()).exp()).clamp(0.0, 1.0);

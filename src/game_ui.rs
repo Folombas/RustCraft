@@ -105,10 +105,19 @@ fn button_node(width: f32, height: f32) -> Node {
 
 pub fn inventory_summary(inventory: &Inventory) -> String {
     format!(
-        "Яблоки: {}\nМорковь: {}\nСидр: {}\n\nПредметов: {}\nЗанято слотов: {} / 3",
+        "Яблоки: {} | Морковь: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nПредметов: {}\nЗанято слотов: {} / 8",
         inventory.apples,
         inventory.carrots,
         inventory.cider,
+        inventory.wood,
+        inventory.stone,
+        inventory.sticks,
+        if inventory.has_axe { "да" } else { "нет" },
+        if inventory.has_pickaxe {
+            "да"
+        } else {
+            "нет"
+        },
         inventory.total_items(),
         inventory.used_slots()
     )
@@ -116,10 +125,19 @@ pub fn inventory_summary(inventory: &Inventory) -> String {
 
 pub fn backpack_summary(inventory: &Inventory) -> String {
     format!(
-        "Рюкзак героя\n\nЯблоки: {}\nМорковь: {}\nСидр: {}\n\nВсего находок: {}\nСлотов занято: {} / 3\n\nСобирайте урожай с деревьев и грядок.",
+        "Рюкзак героя\n\nЯблоки: {} | Морковь: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nВсего находок: {}\nСлотов занято: {} / 8\n\nРубите деревья и добывайте камни инструментами.",
         inventory.apples,
         inventory.carrots,
         inventory.cider,
+        inventory.wood,
+        inventory.stone,
+        inventory.sticks,
+        if inventory.has_axe { "да" } else { "нет" },
+        if inventory.has_pickaxe {
+            "да"
+        } else {
+            "нет"
+        },
         inventory.total_items(),
         inventory.used_slots()
     )
@@ -158,6 +176,11 @@ fn spawn_controls_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
             ));
             root.spawn(text_bundle(
                 "B — рецепты | F — кормить зайку | Esc — закрыть".to_string(),
+                text_font(&asset_server, 18.0),
+                Color::srgb(0.9, 0.95, 1.0),
+            ));
+            root.spawn(text_bundle(
+                "C — крафт | ЛКМ — рубка и добыча".to_string(),
                 text_font(&asset_server, 18.0),
                 Color::srgb(0.9, 0.95, 1.0),
             ));

@@ -4,12 +4,14 @@ use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
 mod animation;
+mod audio;
 mod background;
 mod camera;
 mod cider;
 mod config;
 mod farm;
 mod game_ui;
+mod harvest;
 mod inventory;
 mod layers;
 mod menu;
@@ -20,6 +22,7 @@ mod player;
 mod robot;
 mod shadows;
 mod sky;
+mod tools;
 mod world;
 
 #[cfg(test)]
@@ -47,6 +50,7 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
         .insert_resource(config::WorldConfig::default())
         .init_resource::<inventory::Inventory>()
+        .init_resource::<audio::SoundEffects>()
         .add_plugins(TilemapPlugin)
         .add_plugins(animation::AnimationPlugin)
         .add_plugins(camera::CameraPlugin)
@@ -60,6 +64,8 @@ fn main() {
         .add_plugins(orchard::OrchardPlugin)
         .add_plugins(cider::CiderPlugin)
         .add_plugins(game_ui::GameUiPlugin)
+        .add_plugins(tools::ToolPlugin)
+        .add_plugins(harvest::HarvestPlugin)
         .add_plugins(physics::PhysicsPlugin)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(shadows::ShadowsPlugin)

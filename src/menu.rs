@@ -186,7 +186,7 @@ fn spawn_help(commands: &mut Commands, asset_server: &AssetServer) {
                 .spawn((
                     Node {
                         width: Val::Px(720.0),
-                        height: Val::Px(560.0),
+                        height: Val::Px(640.0),
                         padding: UiRect::all(Val::Px(30.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
@@ -202,7 +202,7 @@ fn spawn_help(commands: &mut Commands, asset_server: &AssetServer) {
                         Color::srgb(1.0, 0.82, 0.35),
                     ));
                     panel.spawn(text_bundle(
-                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nF рядом с зайкой — кормление\nEsc — закрыть окно".to_string(),
+                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nF рядом с зайкой — кормление\nC — крафт инструментов\nЛКМ — рубка и добыча\nEsc — закрыть окно".to_string(),
                         text_font(asset_server, 25.0),
                         Color::WHITE,
                     ));

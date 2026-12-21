@@ -9,7 +9,11 @@ use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
 use crate::farm::{CARROT_GROW_SECONDS, CarrotPlant, farm_plot_specs, in_harvest_range};
 use crate::game_ui::{backpack_summary, inventory_summary, map_marker_position};
-use crate::inventory::Inventory;
+use crate::harvest::{
+    ChoppableTree, HarvestNode, HarvestNodeKind, HarvestTarget, HarvestTargetKind, TreeHit,
+    in_tool_range, select_harvest_target,
+};
+use crate::inventory::{Inventory, Tool};
 use crate::layers;
 use crate::orchard::in_collection_range;
 use crate::pet::{PET_TAMING_CARROTS, Pet};
@@ -106,6 +110,7 @@ fn cider_recipe_consumes_exactly_three_apples() {
         apples: 2,
         carrots: 0,
         cider: 0,
+        ..Default::default()
     };
     assert!(!inventory.consume_cider_ingredients());
     assert_eq!(inventory.apples, 2);
@@ -124,6 +129,7 @@ fn brewing_requires_a_station_and_consumes_ingredients_once() {
         apples: 3,
         carrots: 0,
         cider: 0,
+        ..Default::default()
     };
     let mut brewing = BrewingState::default();
     assert!(try_start_brew(&mut inventory, &mut brewing, false).is_err());
@@ -140,6 +146,7 @@ fn brewing_finishes_after_six_seconds() {
         apples: 3,
         carrots: 0,
         cider: 0,
+        ..Default::default()
     };
     let mut brewing = BrewingState::default();
     assert!(try_start_brew(&mut inventory, &mut brewing, true).is_ok());
@@ -433,4 +440,120 @@ fn inventory_consumes_carrot_only_when_it_exists() {
     assert_eq!(inventory.carrots, 1);
     assert!(inventory.consume_carrot());
     assert!(!inventory.consume_carrot());
+}
+
+#[test]
+fn tree_falls_after_exactly_three_hits() {
+    let mut tree = ChoppableTree::new();
+    assert_eq!(tree.hit(), TreeHit::Damaged);
+    assert_eq!(tree.hit(), TreeHit::Damaged);
+    assert_eq!(tree.hit(), TreeHit::Felled);
+    assert!(tree.falling);
+    assert_eq!(tree.hp, 0);
+    assert_eq!(tree.hit(), TreeHit::Ignored);
+}
+
+#[test]
+fn stone_nodes_require_pickaxe_but_loose_resources_do_not() {
+    let mut stone = HarvestNode::new(HarvestNodeKind::Stone);
+    assert!(!stone.can_use(Tool::Hands));
+    assert!(!stone.can_use(Tool::Axe));
+    assert!(stone.can_use(Tool::Pickaxe));
+    assert!(!stone.hit());
+    assert!(!stone.hit());
+    assert!(stone.hit());
+
+    let loose = HarvestNode::new(HarvestNodeKind::LooseStone);
+    assert!(loose.can_use(Tool::Hands));
+    assert!(!loose.can_use(Tool::Axe));
+    assert!(!loose.can_use(Tool::Pickaxe));
+    assert_eq!(loose.reward, 2);
+
+    let stick = HarvestNode::new(HarvestNodeKind::Stick);
+    assert!(stick.can_use(Tool::Hands));
+    assert!(!stick.can_use(Tool::Axe));
+}
+
+#[test]
+fn tool_crafting_consumes_resources_only_once() {
+    let mut inventory = Inventory::default();
+    inventory.collect_sticks(6);
+    inventory.collect_stone(6);
+
+    assert!(inventory.craft_axe());
+    assert!(inventory.has_axe);
+    assert_eq!(inventory.sticks, 3);
+    assert_eq!(inventory.stone, 4);
+    assert!(!inventory.craft_axe());
+
+    assert!(inventory.craft_pickaxe());
+    assert!(inventory.has_pickaxe);
+    assert_eq!(inventory.sticks, 1);
+    assert_eq!(inventory.stone, 1);
+    assert!(!inventory.craft_pickaxe());
+}
+
+#[test]
+fn tool_range_checks_distance_and_facing() {
+    assert!(in_tool_range(Vec2::ZERO, 1.0, Vec2::new(100.0, 0.0)));
+    assert!(!in_tool_range(Vec2::ZERO, 1.0, Vec2::new(-100.0, 0.0)));
+    assert!(!in_tool_range(Vec2::ZERO, 1.0, Vec2::new(200.0, 0.0)));
+    assert!(in_tool_range(Vec2::ZERO, -1.0, Vec2::new(-100.0, 0.0)));
+}
+
+#[test]
+fn harvesting_rewards_are_included_in_inventory_totals() {
+    let mut inventory = Inventory::default();
+    inventory.collect_wood(4);
+    inventory.collect_sticks(6);
+    inventory.collect_stone(4);
+
+    assert_eq!(inventory.wood, 4);
+    assert_eq!(inventory.sticks, 6);
+    assert_eq!(inventory.stone, 4);
+    assert_eq!(inventory.total_items(), 14);
+    assert_eq!(inventory.used_slots(), 3);
+    assert!(inventory_summary(&inventory).contains("Древесина: 4"));
+    assert!(inventory_summary(&inventory).contains("Палки: 6"));
+}
+
+#[test]
+fn harvesting_prefers_a_usable_target_over_a_closer_blocked_one() {
+    let blocked_rock = HarvestTarget {
+        kind: HarvestTargetKind::Node,
+        entity: Entity::PLACEHOLDER,
+        distance: 20.0,
+        usable: false,
+    };
+    let loose_stone = HarvestTarget {
+        kind: HarvestTargetKind::Node,
+        entity: Entity::PLACEHOLDER,
+        distance: 80.0,
+        usable: true,
+    };
+
+    let selected = select_harvest_target(&[blocked_rock, loose_stone]).unwrap();
+    assert!(selected.usable);
+    assert_close(selected.distance, 80.0);
+}
+
+#[test]
+fn harvesting_falls_back_to_the_nearest_target_for_a_hint() {
+    let far_tree = HarvestTarget {
+        kind: HarvestTargetKind::Tree,
+        entity: Entity::PLACEHOLDER,
+        distance: 100.0,
+        usable: false,
+    };
+    let near_rock = HarvestTarget {
+        kind: HarvestTargetKind::Node,
+        entity: Entity::PLACEHOLDER,
+        distance: 30.0,
+        usable: false,
+    };
+
+    let selected = select_harvest_target(&[far_tree, near_rock]).unwrap();
+    assert_eq!(selected.kind, HarvestTargetKind::Node);
+    assert!(!selected.usable);
+    assert!(select_harvest_target(&[]).is_none());
 }

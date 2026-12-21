@@ -104,9 +104,9 @@ fn spawn_player(
             ShadowTarget,
             RigidBody::Dynamic,
             // Человек выше зайки: collider соответствует телу и ногам.
-            Collider::rectangle(42.0, 72.0),
+            Collider::rectangle(52.0, 92.0),
             ShapeCaster::new(
-                Collider::rectangle(40.0, 70.0),
+                Collider::rectangle(50.0, 90.0),
                 RVec2::ZERO,
                 0.0,
                 Dir2::NEG_Y,
@@ -141,7 +141,7 @@ fn spawn_player(
                             },
                         ),
                         // Прозрачный верх кадра компенсирован offset, ноги стоят на collider.
-                        Transform::from_xyz(0.0, 12.0, 0.0).with_scale(Vec3::splat(0.75)),
+                        Transform::from_xyz(0.0, 18.0, 0.0).with_scale(Vec3::splat(1.0)),
                         SpriteAnimation::new(HUMAN_IDLE_FRAMES, 0.5),
                         Visibility::default(),
                         InheritedVisibility::default(),
@@ -156,7 +156,7 @@ fn spawn_player(
                                 index: 0,
                             },
                         ),
-                        Transform::from_xyz(0.0, 12.0, 0.1).with_scale(Vec3::splat(0.75)),
+                        Transform::from_xyz(0.0, 18.0, 0.1).with_scale(Vec3::splat(1.0)),
                         SpriteAnimation::new(HUMAN_RUN_FRAMES, 1.0 / 12.0),
                         Visibility::Hidden,
                         InheritedVisibility::default(),
@@ -165,7 +165,7 @@ fn spawn_player(
                     visual.spawn((
                         HumanJump,
                         Sprite::from_image(jump_image),
-                        Transform::from_xyz(0.0, 12.0, 0.2).with_scale(Vec3::splat(0.75)),
+                        Transform::from_xyz(0.0, 18.0, 0.2).with_scale(Vec3::splat(1.0)),
                         SpriteAnimation::new(1, 1.0),
                         Visibility::Hidden,
                         InheritedVisibility::default(),
@@ -179,7 +179,7 @@ fn spawn_player(
         &mut commands,
         &asset_server,
         player_entity,
-        Vec2::new(44.0, 12.0),
+        Vec2::new(54.0, 14.0),
         config.ground_y(),
     );
 }
