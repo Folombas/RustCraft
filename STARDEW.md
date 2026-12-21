@@ -14,6 +14,12 @@
 | `energy.rs` | `Energy`, `EnergyConfig`, `Buff`, `EnergyEvent`, траты, восстановление и штрафы | `player.rs`, `harvest.rs`, `inventory.rs`; события через `Message` |
 | `season.rs` | `Season`, `SeasonClock`, `Weather`, `WeatherClock`, модификаторы физики | `movement.rs`, `vertical_farm.rs`, `sky.rs`; `SeasonChanged` и `WeatherChanged` |
 | `vertical_farm.rs` | `CropKind`, `GrowthStage`, `PlotSupport`, `WaterLevel`, `Crop`, полив и рост | `farm.rs`, `inventory.rs`, `season.rs`; `CropHarvested` |
+| `pause_menu.rs` | `AppState`, пауза, настройки звука, достижения и выход | `menu.rs`, `audio.rs`, `achievements.rs`, `progression.rs` |
+| `audio.rs` | `AudioPlugin`, `GameAudio`, `AudioSettings`, CC0-эффекты | все игровые системы и UI |
+| `inventory.rs` / `tools.rs` | `ItemKind`, `Hotbar`, тултипы, сортировка и крафт | ферма, лошадь, harvest, game_ui |
+| `progression.rs` | `Experience`, `ExperienceEvent`, `LevelUp`, бонусы и HUD | игрок, ферма, лошадь, достижения |
+| `achievements.rs` | `Achievements`, `AchievementId`, `AchievementUnlocked`, тосты | урожай, сезоны, уровни и лошадь |
+| `horse.rs` | `Horse`, `HorseState`, `Riding`, уход и верховая езда | player, movement, season, inventory, audio |
 
 Потоки данных:
 
@@ -21,6 +27,8 @@
 Ввод → EnergyEvent → energy.rs → Mover → player_movement
 Time → SeasonClock / WeatherClock → Season / Weather → Mover, farm.rs, sky.rs
 Грядка + вода + сезон → growth_multiplier → Crop → CropHarvested → Inventory
+Ввод H → Horse::can_mount → Riding + ColliderDisabled → sync_rider
+События урожая/уровней/поездок → Achievements → AchievementUnlocked → тост + звук
 ```
 
 В Bevy 0.20 для очередей сообщений используются `Message`, `MessageReader` и
@@ -84,6 +92,36 @@ pub struct WaterLevel {
 `EnergyConfig` выносит стоимости бега, прыжка, дэша, двойного прыжка, инструментов
 и рыбалки, а также восстановление от еды и отдыха в ресурс.
 
+Новые структуры текущей реализации:
+
+```rust
+pub enum AppState { Playing, Paused }
+
+pub struct AudioSettings { pub master_volume: f32 }
+
+pub struct Experience {
+    pub current: u32,
+    pub level: u32,
+    pub next_level: u32,
+}
+
+pub struct Riding { pub horse: Entity }
+
+pub struct Horse {
+    pub hunger: f32,
+    pub thirst: f32,
+    pub affection: f32,
+    pub stamina: f32,
+    pub max_stamina: f32,
+    pub state: HorseState,
+    pub tamed: bool,
+    pub has_rider: bool,
+}
+```
+
+`Achievements` — resource с `HashSet<AchievementId>`; `AchievementUnlocked`,
+`HorseMounted`, `HorseDismounted`, `HorseFed` и `HorseDrank` являются `Message`.
+
 ### Планируемые структуры для следующих этапов
 
 ```rust
@@ -127,12 +165,24 @@ pub struct Dialogue {
 - На стене добавлена демонстрационная виноградная лиана; вертикальные культуры растут
   вверх. Урожай отправляет `CropHarvested` и попадает в инвентарь.
 - Зимой открытые грядки не растут; `Cave` и `Greenhouse` поддерживают рост.
+- `Esc` переключает `AppState::{Playing, Paused}`; пауза останавливает виртуальное
+  время и показывает меню продолжения, настроек, достижений и выхода.
+- `AudioSettings` управляет общей громкостью. Звуки прыжка, приземления, еды,
+  урожая, сезона, UI, лошади, урона и достижений подключены через `GameAudio`.
+- `Experience` и `LevelUp` дают бонусы уровня; `Achievements` хранит флаги и показывает
+  уведомления. Опыт начисляется за урожай, добычу, исследование пещеры и лошадь.
+- `Horse` имеет голод, жажду, привязанность, стamina и состояния Idle/Wandering/
+  Following/Mounted/Eating/Tired. `E` ухаживает и кормит, `H` садит/спешивает.
+  При посадке `Riding` отключает физику игрока; сезонные модификаторы действуют и на лошадь.
+- Сено собирается с травяных узлов и используется для кормления лошади. Спрайты
+  лошади пока fallback-цветные; новые CC0 ассеты можно подставить в `spawn_horse`.
 
 ## 4. Тесты
 
-В `src/tests.rs` теперь **47 тестов**: старые 38 сохранены, добавлены 9 новых.
+В `src/tests.rs` теперь **54 теста**: старые 47 сохранены, добавлены 7 новых.
 Тесты проверяют траты и восстановление энергии, штрафы, баффы, еду, сон и потерю ресурсов,
-смену сезонов и погоды, физику сезонов, стадии роста, воду, опору и инвентарь винограда.
+смену сезонов и погоды, физику сезонов, стадии роста, воду, опору и инвентарь винограда,
+а также паузу, громкость, достижения, уровни, лошадь, hotbar и сено.
 Все новые механики имеют unit-тесты и проверены на граничных значениях.
 
 Команды проверки:
@@ -152,7 +202,8 @@ Runtime также проверен: игра запускается в `Playing
 ### MVP — выполнен
 
 - Базовые `energy.rs`, `season.rs`, `vertical_farm.rs` и `movement.rs`.
-- Интеграция с движением, инструментами, едой, фермой, инвентарём и небом.
+- `pause_menu.rs`, `audio.rs`, `progression.rs`, `achievements.rs` и `horse.rs`.
+- Интеграция с движением, инструментами, едой, фермой, инвентарём, небом и UI.
 - Unit-тесты и документация.
 
 ### Вертикальный срез
