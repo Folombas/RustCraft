@@ -117,15 +117,15 @@ fn spawn_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Color::srgb(1.0, 0.75, 0.2),
             ));
             root.spawn((
-                ImageNode::new(asset_server.load("player/rabbit_portrait.png")),
+                ImageNode::new(asset_server.load("human/human_portrait.png")),
                 Node {
-                    width: Val::Px(128.0),
-                    height: Val::Px(104.0),
+                    width: Val::Px(96.0),
+                    height: Val::Px(128.0),
                     ..default()
                 },
             ));
             root.spawn(text_bundle(
-                "Приключения зайки: сад, грядки и сидр".to_string(),
+                "Человек, зайка-питомец и робот-помощник".to_string(),
                 text_font(&asset_server, 27.0),
                 Color::srgb(0.85, 0.92, 1.0),
             ));
@@ -186,7 +186,7 @@ fn spawn_help(commands: &mut Commands, asset_server: &AssetServer) {
                 .spawn((
                     Node {
                         width: Val::Px(720.0),
-                        height: Val::Px(500.0),
+                        height: Val::Px(560.0),
                         padding: UiRect::all(Val::Px(30.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
@@ -202,7 +202,7 @@ fn spawn_help(commands: &mut Commands, asset_server: &AssetServer) {
                         Color::srgb(1.0, 0.82, 0.35),
                     ));
                     panel.spawn(text_bundle(
-                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nEsc — закрыть окно".to_string(),
+                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nF рядом с зайкой — кормление\nEsc — закрыть окно".to_string(),
                         text_font(asset_server, 25.0),
                         Color::WHITE,
                     ));

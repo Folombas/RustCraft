@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
+mod animation;
 mod background;
 mod camera;
 mod cider;
@@ -13,8 +14,10 @@ mod inventory;
 mod layers;
 mod menu;
 mod orchard;
+mod pet;
 mod physics;
 mod player;
+mod robot;
 mod shadows;
 mod sky;
 mod world;
@@ -45,10 +48,13 @@ fn main() {
         .insert_resource(config::WorldConfig::default())
         .init_resource::<inventory::Inventory>()
         .add_plugins(TilemapPlugin)
+        .add_plugins(animation::AnimationPlugin)
         .add_plugins(camera::CameraPlugin)
         .add_plugins(background::BackgroundPlugin)
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
+        .add_plugins(pet::PetPlugin)
+        .add_plugins(robot::RobotPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(farm::FarmPlugin)
         .add_plugins(orchard::OrchardPlugin)

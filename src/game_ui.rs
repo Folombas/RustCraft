@@ -116,7 +116,7 @@ pub fn inventory_summary(inventory: &Inventory) -> String {
 
 pub fn backpack_summary(inventory: &Inventory) -> String {
     format!(
-        "Рюкзак зайки\n\nЯблоки: {}\nМорковь: {}\nСидр: {}\n\nВсего находок: {}\nСлотов занято: {} / 3\n\nСобирайте урожай с деревьев и грядок.",
+        "Рюкзак героя\n\nЯблоки: {}\nМорковь: {}\nСидр: {}\n\nВсего находок: {}\nСлотов занято: {} / 3\n\nСобирайте урожай с деревьев и грядок.",
         inventory.apples,
         inventory.carrots,
         inventory.cider,
@@ -157,7 +157,7 @@ fn spawn_controls_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Color::WHITE,
             ));
             root.spawn(text_bundle(
-                "B — рецепты | Esc — закрыть окно".to_string(),
+                "B — рецепты | F — кормить зайку | Esc — закрыть".to_string(),
                 text_font(&asset_server, 18.0),
                 Color::srgb(0.9, 0.95, 1.0),
             ));
@@ -325,7 +325,7 @@ fn spawn_map_content(parent: &mut ChildSpawnerCommands, asset_server: &AssetServ
         ))
         .with_children(|canvas| {
             canvas.spawn((
-                ImageNode::new(asset_server.load("player/rabbit_portrait.png")),
+                ImageNode::new(asset_server.load("human/human_map_marker.png")),
                 MapPlayerMarker,
                 Node {
                     position_type: PositionType::Absolute,
@@ -342,7 +342,7 @@ fn spawn_map_content(parent: &mut ChildSpawnerCommands, asset_server: &AssetServ
             spawn_map_label(canvas, asset_server, "СТАРТ", 300.0, 265.0);
         });
     parent.spawn(text_bundle(
-        "Меткой отмечена текущая позиция зайки. M или Esc — закрыть.".to_string(),
+        "Меткой отмечена текущая позиция героя. M или Esc — закрыть.".to_string(),
         text_font(asset_server, 21.0),
         Color::srgb(0.85, 0.92, 1.0),
     ));

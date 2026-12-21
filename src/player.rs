@@ -1,3 +1,4 @@
+use crate::animation::SpriteAnimation;
 use crate::config::WorldConfig;
 use crate::layers;
 use crate::menu::GameState;
@@ -14,12 +15,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(OnExit(GameState::Playing), cleanup_player)
             .add_systems(
                 Update,
-                (
-                    player_movement,
-                    flip_visual,
-                    update_rabbit_pose,
-                    animate_rabbit,
-                )
+                (player_movement, flip_visual, update_human_pose)
                     .chain()
                     .run_if(in_state(GameState::Playing)),
             );
@@ -50,34 +46,28 @@ const COYOTE_DURATION: f32 = 0.12;
 const JUMP_BUFFER_DURATION: f32 = 0.12;
 const GROUND_NORMAL_LIMIT: f32 = -0.5;
 
-const RABBIT_FRAME_SIZE: UVec2 = UVec2::new(32, 26);
-const RABBIT_RUN_FRAMES: usize = 6;
-const RABBIT_IDLE_FRAMES: usize = 10;
+const HUMAN_FRAME_SIZE: UVec2 = UVec2::new(96, 128);
+const HUMAN_IDLE_FRAMES: usize = 2;
+const HUMAN_RUN_FRAMES: usize = 8;
 
-/// Корневой узел визуала: его scale.x разворачивает зайца по direction.
+/// Корневой узел визуала: его scale.x разворачивает героя по направлению.
 #[derive(Component)]
 struct PlayerVisual;
 
 #[derive(Component)]
-struct RabbitIdle;
+struct HumanIdle;
 
 #[derive(Component)]
-struct RabbitRun;
+struct HumanRun;
 
-/// Таймер и число кадров для одного из двух sprite-листов зайца.
 #[derive(Component)]
-struct RabbitAnimation {
-    timer: Timer,
-    frame_count: usize,
-}
+struct HumanJump;
 
-impl RabbitAnimation {
-    fn new(frame_count: usize, frame_duration: f32) -> Self {
-        Self {
-            timer: Timer::from_seconds(frame_duration, TimerMode::Repeating),
-            frame_count,
-        }
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HumanPose {
+    Idle,
+    Run,
+    Jump,
 }
 
 fn spawn_player(
@@ -86,23 +76,23 @@ fn spawn_player(
     mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
     config: Res<WorldConfig>,
 ) {
-    // Исходные листы состоят из кадров 32×26: run — 6 кадров, idle — 10.
-    let run_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
-        RABBIT_FRAME_SIZE,
-        RABBIT_RUN_FRAMES as u32,
-        1,
-        None,
-        None,
-    ));
     let idle_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
-        RABBIT_FRAME_SIZE,
-        RABBIT_IDLE_FRAMES as u32,
+        HUMAN_FRAME_SIZE,
+        HUMAN_IDLE_FRAMES as u32,
         1,
         None,
         None,
     ));
-    let run_image = asset_server.load("player/rabbit_run.png");
-    let idle_image = asset_server.load("player/rabbit_idle.png");
+    let run_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        HUMAN_FRAME_SIZE,
+        HUMAN_RUN_FRAMES as u32,
+        1,
+        None,
+        None,
+    ));
+    let idle_image = asset_server.load("human/human_idle.png");
+    let run_image = asset_server.load("human/human_run.png");
+    let jump_image = asset_server.load("human/human_jump.png");
 
     let player_entity = commands
         .spawn((
@@ -113,11 +103,10 @@ fn spawn_player(
             },
             ShadowTarget,
             RigidBody::Dynamic,
-            // Прямоугольник лучше соответствует телу и лапам зайца, чем круг Pac-Man.
-            Collider::rectangle(42.0, 44.0),
-            // Немного меньший cast shape не задевает собственный collider.
+            // Человек выше зайки: collider соответствует телу и ногам.
+            Collider::rectangle(42.0, 72.0),
             ShapeCaster::new(
-                Collider::rectangle(40.0, 42.0),
+                Collider::rectangle(40.0, 70.0),
                 RVec2::ZERO,
                 0.0,
                 Dir2::NEG_Y,
@@ -143,7 +132,7 @@ fn spawn_player(
                 ))
                 .with_children(|visual| {
                     visual.spawn((
-                        RabbitIdle,
+                        HumanIdle,
                         Sprite::from_atlas_image(
                             idle_image,
                             TextureAtlas {
@@ -151,15 +140,15 @@ fn spawn_player(
                                 index: 0,
                             },
                         ),
-                        // Небольшой offset ставит лапы на уровень collider.
-                        Transform::from_xyz(0.0, 3.0, 0.0).with_scale(Vec3::splat(2.0)),
-                        RabbitAnimation::new(RABBIT_IDLE_FRAMES, 1.0 / 5.0),
+                        // Прозрачный верх кадра компенсирован offset, ноги стоят на collider.
+                        Transform::from_xyz(0.0, 12.0, 0.0).with_scale(Vec3::splat(0.75)),
+                        SpriteAnimation::new(HUMAN_IDLE_FRAMES, 0.5),
                         Visibility::default(),
                         InheritedVisibility::default(),
                         ViewVisibility::default(),
                     ));
                     visual.spawn((
-                        RabbitRun,
+                        HumanRun,
                         Sprite::from_atlas_image(
                             run_image,
                             TextureAtlas {
@@ -167,8 +156,17 @@ fn spawn_player(
                                 index: 0,
                             },
                         ),
-                        Transform::from_xyz(0.0, 3.0, 0.1).with_scale(Vec3::splat(2.0)),
-                        RabbitAnimation::new(RABBIT_RUN_FRAMES, 1.0 / 12.0),
+                        Transform::from_xyz(0.0, 12.0, 0.1).with_scale(Vec3::splat(0.75)),
+                        SpriteAnimation::new(HUMAN_RUN_FRAMES, 1.0 / 12.0),
+                        Visibility::Hidden,
+                        InheritedVisibility::default(),
+                        ViewVisibility::default(),
+                    ));
+                    visual.spawn((
+                        HumanJump,
+                        Sprite::from_image(jump_image),
+                        Transform::from_xyz(0.0, 12.0, 0.2).with_scale(Vec3::splat(0.75)),
+                        SpriteAnimation::new(1, 1.0),
                         Visibility::Hidden,
                         InheritedVisibility::default(),
                         ViewVisibility::default(),
@@ -188,7 +186,6 @@ fn spawn_player(
 
 pub(crate) fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {
     for entity in &query {
-        // Дочерние sprite-листы удаляются вместе с корнем игрока.
         commands.entity(entity).despawn();
     }
 }
@@ -230,11 +227,9 @@ fn player_movement(
             player.facing = direction;
         }
 
-        // ShapeCaster даёт нормаль нижней части cast shape: у опоры она направлена вниз.
         let is_grounded = has_ground_contact(hits);
         let was_grounded = grounded.is_some();
 
-        // Не восстановляем coyote time во время подъёма после собственного прыжка.
         if is_grounded && velocity.y <= 0.0 {
             if !was_grounded {
                 commands.entity(entity).insert(Grounded);
@@ -266,59 +261,55 @@ fn player_movement(
     }
 }
 
-/// Разворачиваем только визуал, не меняя физический collider.
 fn flip_visual(
     player_query: Query<&Player, (With<Player>, Without<PlayerVisual>)>,
     mut visual_query: Query<&mut Transform, (With<PlayerVisual>, Without<Player>)>,
 ) {
     for player in &player_query {
         for mut transform in &mut visual_query {
-            // Исходные кадры смотрят влево, поэтому разворот инвертирован.
-            transform.scale.x = if player.facing >= 0.0 { -1.0 } else { 1.0 };
+            transform.scale.x = if player.facing >= 0.0 { 1.0 } else { -1.0 };
         }
     }
 }
 
-/// Показываем run во время движения и idle в покое.
-#[allow(clippy::type_complexity)] // Фильтры нужны для disjoint access к visibility.
-fn update_rabbit_pose(
-    player_query: Query<&LinearVelocity, (With<Player>, Without<RabbitIdle>, Without<RabbitRun>)>,
-    mut idle_query: Query<&mut Visibility, (With<RabbitIdle>, Without<Player>, Without<RabbitRun>)>,
-    mut run_query: Query<&mut Visibility, (With<RabbitRun>, Without<Player>, Without<RabbitIdle>)>,
+/// Выбираем idle, run или jump по текущей скорости движения.
+#[allow(clippy::type_complexity)] // Одна query переключает visibility всех поз героя.
+fn update_human_pose(
+    player_query: Query<&LinearVelocity, With<Player>>,
+    mut visual_query: Query<
+        (
+            &mut Visibility,
+            Has<HumanIdle>,
+            Has<HumanRun>,
+            Has<HumanJump>,
+        ),
+        (
+            Without<Player>,
+            Or<(With<HumanIdle>, With<HumanRun>, With<HumanJump>)>,
+        ),
+    >,
 ) {
-    let moving = player_query
+    let pose = player_query
         .single()
-        .map(|velocity| velocity.x.abs() > 1.0)
-        .unwrap_or(false);
+        .map(|velocity| {
+            if velocity.x.abs() > 1.0 {
+                HumanPose::Run
+            } else if velocity.y.abs() > 20.0 {
+                HumanPose::Jump
+            } else {
+                HumanPose::Idle
+            }
+        })
+        .unwrap_or(HumanPose::Idle);
 
-    for mut visibility in &mut idle_query {
-        *visibility = if moving {
-            Visibility::Hidden
-        } else {
+    for (mut visibility, is_idle, is_run, is_jump) in &mut visual_query {
+        let visible = (pose == HumanPose::Idle && is_idle)
+            || (pose == HumanPose::Run && is_run)
+            || (pose == HumanPose::Jump && is_jump);
+        *visibility = if visible {
             Visibility::Visible
-        };
-    }
-    for mut visibility in &mut run_query {
-        *visibility = if moving {
-            Visibility::Visible
         } else {
             Visibility::Hidden
         };
-    }
-}
-
-pub(crate) fn next_animation_frame(current: usize, frame_count: usize) -> usize {
-    (current + 1) % frame_count
-}
-
-/// Переключаем кадры atlas; ноги и руки двигаются за счёт исходных кадров спрайт-листа.
-fn animate_rabbit(time: Res<Time>, mut query: Query<(&mut RabbitAnimation, &mut Sprite)>) {
-    for (mut animation, mut sprite) in &mut query {
-        animation.timer.tick(time.delta());
-        if animation.timer.just_finished()
-            && let Some(atlas) = sprite.texture_atlas.as_mut()
-        {
-            atlas.index = next_animation_frame(atlas.index, animation.frame_count);
-        }
     }
 }

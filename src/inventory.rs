@@ -19,6 +19,15 @@ impl Inventory {
         self.carrots = self.carrots.saturating_add(1);
     }
 
+    /// Списывает одну морковь при кормлении питомца.
+    pub fn consume_carrot(&mut self) -> bool {
+        if self.carrots == 0 {
+            return false;
+        }
+        self.carrots -= 1;
+        true
+    }
+
     /// Общее число предметов показывает, насколько заполнен рюкзак.
     pub fn total_items(&self) -> u32 {
         self.apples

@@ -2,6 +2,7 @@ use avian2d::math::RVec2;
 use avian2d::prelude::{ShapeHitData, ShapeHits};
 use bevy::prelude::*;
 
+use crate::animation::next_animation_frame;
 use crate::background::{mountain_base_position, parallax_position};
 use crate::camera::clamp_camera_position;
 use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
@@ -11,7 +12,8 @@ use crate::game_ui::{backpack_summary, inventory_summary, map_marker_position};
 use crate::inventory::Inventory;
 use crate::layers;
 use crate::orchard::in_collection_range;
-use crate::player::{Player, cleanup_player, has_ground_contact, next_animation_frame};
+use crate::pet::{PET_TAMING_CARROTS, Pet};
+use crate::player::{Player, cleanup_player, has_ground_contact};
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
 use crate::world::{
     LevelRoot, SimpleRng, cleanup_world, moving_platform_specs, static_platform_specs,
@@ -272,7 +274,9 @@ fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
         assert!(layers::TREE < layers::FARM);
         assert!(layers::FARM < layers::APPLE);
         assert!(layers::APPLE < layers::CARROT);
-        assert!(layers::CARROT < layers::PLAYER);
+        assert!(layers::CARROT < layers::PET);
+        assert!(layers::PET < layers::ROBOT);
+        assert!(layers::ROBOT < layers::PLAYER);
         assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
         assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
         assert!(layers::NIGHT_OVERLAY < layers::SKY);
@@ -394,4 +398,39 @@ fn map_marker_follows_player_and_stays_inside_map() {
         map_marker_position(Vec2::new(99999.0, 99999.0), &config),
         Vec2::new(616.0, 0.0)
     );
+}
+
+#[test]
+fn pet_is_tamed_by_three_feedings_and_needs_food_to_follow() {
+    let mut pet = Pet::default();
+    assert!(!pet.can_follow());
+
+    for expected_trust in 1..=PET_TAMING_CARROTS {
+        pet.feed();
+        assert_eq!(pet.trust, expected_trust);
+    }
+    assert!(pet.tamed);
+    assert!(pet.can_follow());
+
+    pet.tick(200.0);
+    assert_eq!(pet.fullness, 0.0);
+    assert!(!pet.can_follow());
+    assert!(pet.can_feed());
+
+    pet.feed();
+    assert!(pet.fullness > 0.0);
+    assert!(pet.can_follow());
+}
+
+#[test]
+fn inventory_consumes_carrot_only_when_it_exists() {
+    let mut inventory = Inventory::default();
+    assert!(!inventory.consume_carrot());
+
+    inventory.collect_carrot();
+    inventory.collect_carrot();
+    assert!(inventory.consume_carrot());
+    assert_eq!(inventory.carrots, 1);
+    assert!(inventory.consume_carrot());
+    assert!(!inventory.consume_carrot());
 }

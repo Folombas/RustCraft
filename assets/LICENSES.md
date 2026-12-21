@@ -67,6 +67,30 @@ Used file: `cider/books.png` — `Side/books.png`;
 `cider/recipe_book.png` is a nearest-neighbor enlargement made for the recipe book UI.
 Full license text: `licenses/kenney-furniture-kit.txt`.
 
+## Toon Characters Pack 1 — Kenney
+
+Source: https://kenney.nl/assets/toon-characters-1
+Mirror used for downloads: https://github.com/ETdoFresh/kenney.nl/tree/master/kenney_tooncharacters1
+License: CC0 1.0 Universal.
+
+Used files:
+- `human/human_idle.png` — idle and side poses, combined into two 96×128 frames;
+- `human/human_run.png` — eight walk frames, combined into one sprite sheet;
+- `human/human_jump.png` — jump pose;
+- `human/human_portrait.png` — idle pose enlarged for menu UI;
+- `human/human_map_marker.png` — proportion-preserving crop for the map marker.
+
+Full license text: `licenses/kenney-toon-characters.txt`.
+
+## Drone 48x48px — NettySvit
+
+Source: https://opengameart.org/content/drone-48x48px
+Download: https://opengameart.org/sites/default/files/drones_48px.png
+License: CC0 1.0 Universal.
+
+Used file: `robot/drone.png` — two 48×48 frames of a small flying drone.
+Full license text and attribution: `licenses/oga-drone.txt`.
+
 ## Animated Wild Animals — ScratchIO
 
 Source: https://opengameart.org/content/animated-wild-animals
@@ -74,9 +98,9 @@ Mirror used for downloads: https://github.com/kumaru100/bunny-walk
 License: CC0 1.0 Universal; the original asset page names ScratchIO as author.
 
 Used files:
-- `player/rabbit_run.png` — six 32×26 run frames;
-- `player/rabbit_idle.png` — ten 32×26 idle frames;
-- `player/rabbit_portrait.png` — first idle frame, enlarged for the menu.
+- `pet/rabbit_run.png` — six 32×26 run frames;
+- `pet/rabbit_idle.png` — ten 32×26 idle frames;
+- `pet/rabbit_portrait.png` — first idle frame, enlarged for companion UI.
 
 Full license text and attribution: `licenses/animated-wild-animals.txt`.
 
@@ -95,5 +119,7 @@ Source: https://github.com/liberationfonts
   of the CC0 assets listed above.
 - `farm/soil.png`, `ui/inventory.png`, `ui/backpack.png`, `ui/map.png` and
   `ui/world_map.png` — original pixel artwork created for RustCraft.
+- `human/human_idle.png`, `human/human_run.png` and `human/human_portrait.png` —
+  project-specific sprite-sheet compositions and enlargement of the CC0 poses above.
 
 The original `assets/tiles.png` placeholder has been replaced by the atlas.

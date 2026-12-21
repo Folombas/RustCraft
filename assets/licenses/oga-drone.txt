@@ -1,0 +1,30 @@
+Drone 48x48px — NettySvit
+
+Source: https://opengameart.org/content/drone-48x48px
+Download: https://opengameart.org/sites/default/files/drones_48px.png
+License: CC0 1.0 Universal.
+The file contains two 48×48 animation frames of a small flying drone.
+
+
+
+	Food Kit (1.2)
+
+	Created/distributed by Kenney (www.kenney.nl)
+	Creation date: 04-03-2020 23:25
+
+			------------------------------
+
+	License: (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	This content is free to use in personal, educational and commercial projects.
+	Support us by crediting Kenney or www.kenney.nl (this is not mandatory)
+
+			------------------------------
+
+	Donate:   http://support.kenney.nl
+	Request:  http://request.kenney.nl
+	Patreon:  http://patreon.com/kenney/
+
+	Follow on Twitter for updates:
+	http://twitter.com/KenneyNL
