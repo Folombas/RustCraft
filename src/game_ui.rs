@@ -105,9 +105,10 @@ fn button_node(width: f32, height: f32) -> Node {
 
 pub fn inventory_summary(inventory: &Inventory) -> String {
     format!(
-        "Яблоки: {} | Морковь: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nПредметов: {}\nЗанято слотов: {} / 8",
+        "Яблоки: {} | Морковь: {} | Виноград: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nПредметов: {}\nЗанято слотов: {} / 9",
         inventory.apples,
         inventory.carrots,
+        inventory.grapes,
         inventory.cider,
         inventory.wood,
         inventory.stone,
@@ -125,9 +126,10 @@ pub fn inventory_summary(inventory: &Inventory) -> String {
 
 pub fn backpack_summary(inventory: &Inventory) -> String {
     format!(
-        "Рюкзак героя\n\nЯблоки: {} | Морковь: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nВсего находок: {}\nСлотов занято: {} / 8\n\nРубите деревья и добывайте камни инструментами.",
+        "Рюкзак героя\n\nЯблоки: {} | Морковь: {} | Виноград: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nВсего находок: {}\nСлотов занято: {} / 9\n\nРубите деревья и добывайте камни инструментами.",
         inventory.apples,
         inventory.carrots,
+        inventory.grapes,
         inventory.cider,
         inventory.wood,
         inventory.stone,
@@ -288,7 +290,7 @@ fn spawn_inventory_content(
             }
         });
     parent.spawn(text_bundle(
-        "Яблоки, морковь и сидр хранятся здесь.".to_string(),
+        "Яблоки, морковь, виноград и сидр хранятся здесь.".to_string(),
         text_font(asset_server, 22.0),
         Color::srgb(0.85, 0.92, 1.0),
     ));

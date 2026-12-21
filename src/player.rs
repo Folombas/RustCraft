@@ -1,7 +1,10 @@
 use crate::animation::SpriteAnimation;
 use crate::config::WorldConfig;
+use crate::energy::{Buff, Energy, EnergyConfig};
 use crate::layers;
 use crate::menu::GameState;
+use crate::movement::Mover;
+use crate::season::Season;
 use crate::shadows::{ShadowTarget, spawn_shadow};
 use avian2d::math::RVec2;
 use avian2d::prelude::*;
@@ -101,6 +104,9 @@ fn spawn_player(
                 jump_force: 480.0,
                 facing: 1.0,
             },
+            Mover::default(),
+            Energy::default(),
+            Buff::default(),
             ShadowTarget,
             RigidBody::Dynamic,
             // Человек выше зайки: collider соответствует телу и ногам.
@@ -198,6 +204,8 @@ fn player_movement(
     mut commands: Commands,
     time: Res<Time>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
+    energy_config: Res<EnergyConfig>,
+    season: Res<Season>,
     mut query: Query<(
         Entity,
         &mut Player,
@@ -206,13 +214,26 @@ fn player_movement(
         Option<&Grounded>,
         &mut CoyoteTime,
         &mut JumpBuffer,
+        Option<&Mover>,
+        Option<&mut Energy>,
     )>,
 ) {
     let delta = time.delta_secs();
 
-    for (entity, mut player, mut velocity, hits, grounded, mut coyote, mut jump_buffer) in
-        &mut query
+    for (
+        entity,
+        mut player,
+        mut velocity,
+        hits,
+        grounded,
+        mut coyote,
+        mut jump_buffer,
+        mover,
+        mut energy,
+    ) in &mut query
     {
+        let mover = mover.copied().unwrap_or_default();
+        let exhausted = energy.as_ref().is_some_and(|energy| energy.is_depleted());
         let mut direction = 0.0;
         if keyboard_input.pressed(KeyCode::ArrowLeft) {
             direction -= 1.0;
@@ -220,15 +241,31 @@ fn player_movement(
         if keyboard_input.pressed(KeyCode::ArrowRight) {
             direction += 1.0;
         }
-        velocity.x = direction * player.speed;
+        if exhausted {
+            // При нуле энергии игрок обязан отдохнуть, а не продолжать бег.
+            direction = 0.0;
+        }
+
+        let is_grounded = has_ground_contact(hits);
+        let target_speed = direction * mover.effective_speed(player.speed);
+        let response = (1.0 - (-mover.traction.max(0.1) * delta).exp()).clamp(0.0, 1.0);
+        velocity.x += (target_speed - velocity.x) * response;
+        if !is_grounded {
+            velocity.x += season.physics().wind_force * delta;
+        }
+
+        if let Some(energy) = energy.as_mut()
+            && direction != 0.0
+            && is_grounded
+        {
+            energy.drain(energy_config.run_drain_per_second * delta);
+        }
 
         if direction != 0.0 {
             player.facing = direction;
         }
 
-        let is_grounded = has_ground_contact(hits);
         let was_grounded = grounded.is_some();
-
         if is_grounded && velocity.y <= 0.0 {
             if !was_grounded {
                 commands.entity(entity).insert(Grounded);
@@ -249,12 +286,18 @@ fn player_movement(
             jump_buffer.0 = (jump_buffer.0 - delta).max(0.0);
         }
 
-        if jump_buffer.0 > 0.0 && coyote.0 > 0.0 && velocity.y <= 0.0 {
-            velocity.y = player.jump_force;
+        if jump_buffer.0 > 0.0 && coyote.0 > 0.0 && velocity.y <= 0.0 && !exhausted {
+            let can_jump = match energy.as_mut() {
+                Some(energy) => energy.spend(energy_config.jump_cost),
+                None => true,
+            };
             jump_buffer.0 = 0.0;
-            coyote.0 = 0.0;
-            if was_grounded {
-                commands.entity(entity).remove::<Grounded>();
+            if can_jump {
+                velocity.y = mover.effective_jump_force(player.jump_force);
+                coyote.0 = 0.0;
+                if was_grounded {
+                    commands.entity(entity).remove::<Grounded>();
+                }
             }
         }
     }

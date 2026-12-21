@@ -158,3 +158,5 @@ The original `assets/tiles.png` placeholder has been replaced by the atlas.
 
 `assets/biomes/*.png` — original pixel art created for RustCraft in this project.
 No external asset license is required for these files.
+
+`assets/farm/grape.png` — оригинальный pixel-art спрайт винограда, создан для RustCraft.

@@ -10,21 +10,25 @@ mod biome;
 mod camera;
 mod cider;
 mod config;
+mod energy;
 mod farm;
 mod game_ui;
 mod harvest;
 mod inventory;
 mod layers;
 mod menu;
+mod movement;
 mod orchard;
 mod pet;
 mod physics;
 mod player;
 mod robot;
+mod season;
 mod shadows;
 mod sky;
 mod terrain;
 mod tools;
+mod vertical_farm;
 mod world;
 
 #[cfg(test)]
@@ -58,11 +62,14 @@ fn main() {
         .add_plugins(camera::CameraPlugin)
         .add_plugins(background::BackgroundPlugin)
         .add_plugins(menu::MenuPlugin)
+        .add_plugins(energy::EnergyPlugin)
+        .add_plugins(season::SeasonPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(pet::PetPlugin)
         .add_plugins(robot::RobotPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(biome::BiomePlugin)
+        .add_plugins(vertical_farm::VerticalFarmPlugin)
         .add_plugins(farm::FarmPlugin)
         .add_plugins(orchard::OrchardPlugin)
         .add_plugins(cider::CiderPlugin)

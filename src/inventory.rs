@@ -12,6 +12,7 @@ pub enum Tool {
 pub struct Inventory {
     pub apples: u32,
     pub carrots: u32,
+    pub grapes: u32,
     pub cider: u32,
     pub wood: u32,
     pub stone: u32,
@@ -33,6 +34,10 @@ impl Inventory {
 
     pub fn collect_carrot(&mut self) {
         self.carrots = self.carrots.saturating_add(1);
+    }
+
+    pub fn collect_grapes(&mut self) {
+        self.grapes = self.grapes.saturating_add(1);
     }
 
     pub fn collect_wood(&mut self, amount: u32) {
@@ -90,6 +95,7 @@ impl Inventory {
     pub fn total_items(&self) -> u32 {
         self.apples
             .saturating_add(self.carrots)
+            .saturating_add(self.grapes)
             .saturating_add(self.cider)
             .saturating_add(self.wood)
             .saturating_add(self.stone)
@@ -101,6 +107,7 @@ impl Inventory {
         [
             self.apples > 0,
             self.carrots > 0,
+            self.grapes > 0,
             self.cider > 0,
             self.wood > 0,
             self.stone > 0,

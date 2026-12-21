@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::audio::{Sound, SoundEffects, play_sound};
 use crate::cider::RecipeBookState;
 use crate::config::WorldConfig;
+use crate::energy::{Energy, EnergyConfig, EnergyEvent};
 use crate::game_ui::GameUiState;
 use crate::inventory::{Inventory, Tool};
 use crate::layers;
@@ -319,6 +320,9 @@ fn use_tool(
     asset_server: Res<AssetServer>,
     sounds: Res<SoundEffects>,
     mouse: Res<ButtonInput<MouseButton>>,
+    energy_config: Res<EnergyConfig>,
+    energy_query: Query<&Energy>,
+    mut energy_events: MessageWriter<EnergyEvent>,
     player_query: Query<(&Player, &GlobalTransform), With<Player>>,
     tool_state: Res<ToolState>,
     mut inventory: ResMut<Inventory>,
@@ -391,6 +395,17 @@ fn use_tool(
         status.message = "Рядом нет дерева или камня для обработки.".to_string();
         return;
     };
+    if target.usable {
+        let has_energy = energy_query
+            .single()
+            .map(|energy| energy.current >= energy_config.tool_cost)
+            .unwrap_or(true);
+        if !has_energy {
+            status.message = "Не хватает энергии для использования инструмента.".to_string();
+            return;
+        }
+        energy_events.write(EnergyEvent::ToolUse);
+    }
     match target.kind {
         HarvestTargetKind::Tree => hit_tree(
             &mut commands,

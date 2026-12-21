@@ -10,6 +10,10 @@ use crate::biome::{
 use crate::camera::{camera_frame_offset, clamp_camera_position};
 use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
+use crate::energy::{
+    Buff, Energy, EnergyConfig, EnergyEvent, FoodKind, apply_energy_event, energy_penalty,
+    lose_resources_on_sleep,
+};
 use crate::farm::{CARROT_GROW_SECONDS, CarrotPlant, farm_plot_specs, in_harvest_range};
 use crate::game_ui::{backpack_summary, inventory_summary, map_marker_position};
 use crate::harvest::{
@@ -18,13 +22,20 @@ use crate::harvest::{
 };
 use crate::inventory::{Inventory, Tool};
 use crate::layers;
+use crate::movement::Mover;
 use crate::orchard::in_collection_range;
 use crate::pet::{PET_TAMING_CARROTS, Pet};
 use crate::player::{Player, cleanup_player, has_ground_contact};
+use crate::season::{
+    Season, SeasonClock, Weather, WeatherClock, advance_season_clock, advance_weather_clock,
+};
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
 use crate::terrain::{
     CAVE_ENTRANCE_X, MAX_TERRAIN_SLOPE, SimpleRng, heightfield_heights, in_cave_entrance,
     terrain_height, terrain_segments,
+};
+use crate::vertical_farm::{
+    Crop, CropKind, GrowthStage, PlotSupport, WaterLevel, growth_multiplier,
 };
 use crate::world::{LevelRoot, cleanup_world};
 
@@ -605,4 +616,189 @@ fn harvesting_falls_back_to_the_nearest_target_for_a_hint() {
     assert_eq!(selected.kind, HarvestTargetKind::Node);
     assert!(!selected.usable);
     assert!(select_harvest_target(&[]).is_none());
+}
+
+#[test]
+fn energy_spending_restoration_and_penalties_are_bounded() {
+    let mut energy = Energy::new(50.0, 100.0);
+    assert!(energy.spend(20.0));
+    assert_close(energy.current, 30.0);
+    assert!(!energy.spend(40.0));
+    assert_close(energy.current, 30.0);
+
+    energy.drain(100.0);
+    assert!(energy.is_depleted());
+    let (speed, jump) = energy_penalty(energy.fraction());
+    assert_close(speed, 0.35);
+    assert_close(jump, 0.55);
+
+    let mover = Mover {
+        energy_speed_multiplier: speed,
+        energy_jump_multiplier: jump,
+        ..Default::default()
+    };
+    assert_close(mover.effective_speed(250.0), 87.5);
+    assert_close(mover.effective_jump_force(480.0), 264.0);
+
+    energy.restore(200.0);
+    assert_close(energy.current, 100.0);
+    assert_close(energy.fraction(), 1.0);
+}
+
+#[test]
+fn food_events_consume_items_and_restore_energy() {
+    let config = EnergyConfig::default();
+    let mut inventory = Inventory {
+        apples: 1,
+        ..Default::default()
+    };
+    let mut energy = Energy::new(20.0, 100.0);
+
+    assert!(apply_energy_event(
+        &mut energy,
+        &mut inventory,
+        &config,
+        EnergyEvent::Eat(FoodKind::Apple),
+    ));
+    assert_eq!(inventory.apples, 0);
+    assert_close(energy.current, 32.0);
+    assert!(!apply_energy_event(
+        &mut energy,
+        &mut inventory,
+        &config,
+        EnergyEvent::Eat(FoodKind::Apple),
+    ));
+    assert_close(energy.current, 32.0);
+}
+
+#[test]
+fn sleep_restores_energy_but_loses_a_quarter_of_resources() {
+    let config = EnergyConfig::default();
+    let mut inventory = Inventory {
+        apples: 4,
+        wood: 8,
+        stone: 4,
+        ..Default::default()
+    };
+    let mut energy = Energy::new(10.0, 100.0);
+
+    assert!(apply_energy_event(
+        &mut energy,
+        &mut inventory,
+        &config,
+        EnergyEvent::Sleep,
+    ));
+    assert_close(energy.current, 100.0);
+    assert_eq!(inventory.apples, 3);
+    assert_eq!(inventory.wood, 6);
+    assert_eq!(inventory.stone, 3);
+
+    inventory.wood = 8;
+    lose_resources_on_sleep(&mut inventory);
+    assert_eq!(inventory.wood, 6);
+}
+
+#[test]
+fn buff_expires_and_restores_default_modifiers() {
+    let mut buff = Buff::new(1.25, 1.10, 20.0, 1.0);
+    let energy = Energy::new(50.0, 100.0);
+    assert_close(energy.fraction_with_buff(&buff), 50.0 / 120.0);
+
+    buff.tick(0.5);
+    assert_close(buff.remaining_seconds, 0.5);
+    buff.tick(0.5);
+    assert_eq!(buff, Buff::default());
+    assert_close(energy.fraction_with_buff(&buff), 0.5);
+}
+
+#[test]
+fn season_clock_changes_after_the_configured_days() {
+    let mut clock = SeasonClock {
+        elapsed_seconds: 0.0,
+        seconds_per_day: 10.0,
+        days_per_season: 2,
+    };
+    let mut season = Season::Spring;
+    assert!(!advance_season_clock(&mut clock, &mut season, 19.0));
+    assert_eq!(season, Season::Spring);
+    assert!(advance_season_clock(&mut clock, &mut season, 1.0));
+    assert_eq!(season, Season::Summer);
+    assert_close(clock.elapsed_seconds, 0.0);
+}
+
+#[test]
+fn weather_cycles_and_reduces_visibility() {
+    let mut clock = WeatherClock {
+        elapsed_seconds: 0.0,
+        seconds_between_changes: 10.0,
+    };
+    let mut weather = Weather::Clear;
+    assert!(advance_weather_clock(&mut clock, &mut weather, 10.0));
+    assert_eq!(weather, Weather::Rain);
+    assert!(advance_weather_clock(&mut clock, &mut weather, 10.0));
+    assert_eq!(weather, Weather::Storm);
+    assert!(advance_weather_clock(&mut clock, &mut weather, 10.0));
+    assert_eq!(weather, Weather::Fog);
+    assert!(weather.visibility_multiplier() < Weather::Rain.visibility_multiplier());
+}
+
+#[test]
+fn season_physics_changes_traction_jump_and_wind() {
+    let winter = Season::Winter.physics();
+    let spring = Season::Spring.physics();
+    let autumn = Season::Autumn.physics();
+    assert!(winter.traction < spring.traction);
+    assert!(spring.jump_multiplier > winter.jump_multiplier);
+    assert!(autumn.wind_force > 0.0);
+
+    let mover = Mover {
+        season_speed_multiplier: winter.speed_multiplier,
+        season_jump_multiplier: winter.jump_multiplier,
+        traction: winter.traction,
+        ..Default::default()
+    };
+    assert_close(mover.effective_speed(250.0), 225.0);
+    assert_close(mover.traction, 2.0);
+}
+
+#[test]
+fn crops_grow_through_stages_and_require_water_and_support() {
+    let mut crop = Crop::new_kind(CropKind::Grape, 0.0);
+    assert_eq!(crop.stage, GrowthStage::Seed);
+    crop.tick(7.0);
+    assert_eq!(crop.stage, GrowthStage::Sprout);
+    crop.tick(7.0);
+    assert_eq!(crop.stage, GrowthStage::Growing);
+    crop.tick(6.0);
+    assert!(crop.ripe);
+    assert_eq!(crop.stage, GrowthStage::Ripe);
+    assert!(crop.harvest());
+    assert_eq!(crop.stage, GrowthStage::Seed);
+    assert!(!crop.harvest());
+
+    let mut water = WaterLevel::default();
+    water.drain(100.0);
+    assert_close(
+        growth_multiplier(Season::Spring, Weather::Clear, PlotSupport::Ground, &water),
+        0.0,
+    );
+    water.add(100.0);
+    assert_close(
+        growth_multiplier(Season::Winter, Weather::Clear, PlotSupport::Ground, &water),
+        0.0,
+    );
+    assert!(growth_multiplier(Season::Winter, Weather::Clear, PlotSupport::Cave, &water) > 0.0);
+    assert!(
+        growth_multiplier(Season::Spring, Weather::Clear, PlotSupport::Ground, &water)
+            > growth_multiplier(Season::Autumn, Weather::Clear, PlotSupport::Ground, &water)
+    );
+}
+
+#[test]
+fn grapes_are_included_in_inventory_totals() {
+    let mut inventory = Inventory::default();
+    inventory.collect_grapes();
+    assert_eq!(inventory.total_items(), 1);
+    assert_eq!(inventory.used_slots(), 1);
+    assert!(inventory_summary(&inventory).contains("Виноград: 1"));
 }

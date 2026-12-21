@@ -7,6 +7,7 @@ use crate::biome;
 use crate::camera::CameraPosition;
 use crate::config::WorldConfig;
 use crate::layers;
+use crate::season::Weather;
 
 pub const DAY_CYCLE_SECONDS: f32 = 1440.0;
 
@@ -270,6 +271,7 @@ fn update_sky(
     time: Res<Time>,
     camera_position: Res<CameraPosition>,
     config: Res<WorldConfig>,
+    weather: Res<Weather>,
     mut cycle: ResMut<DayNightCycle>,
     mut clear_color: ResMut<ClearColor>,
     mut sun_light: ResMut<SunLight>,
@@ -297,7 +299,12 @@ fn update_sky(
     let underground =
         biome::atmosphere_layer(relative_height) == biome::AtmosphereLayer::Underground;
     let sky_visibility = if underground { 0.0 } else { 1.0 };
-    clear_color.0 = biome::atmosphere_color(relative_height, sample_sky(t));
+    let sky_color = biome::atmosphere_color(relative_height, sample_sky(t));
+    clear_color.0 = if underground {
+        sky_color
+    } else {
+        weather.apply_to_color(sky_color)
+    };
 
     let light = sample_light(t);
     let star_vis = (star_visibility(t).max(biome::atmosphere_star_visibility(relative_height)))
@@ -312,7 +319,7 @@ fn update_sky(
     let overlay_alpha = if underground {
         0.0
     } else {
-        (1.0 - light) * 0.55
+        (1.0 - light) * 0.55 + (1.0 - weather.visibility_multiplier()) * 0.25
     };
     for (mut sprite, mut transform) in overlay_query.iter_mut() {
         sprite.color.set_alpha(overlay_alpha);

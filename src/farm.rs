@@ -5,7 +5,9 @@ use crate::inventory::Inventory;
 use crate::layers;
 use crate::menu::GameState;
 use crate::player::Player;
+use crate::season::{Season, Weather};
 use crate::terrain;
+use crate::vertical_farm::{self, CropHarvested, CropKind, PlotSupport, WaterLevel};
 
 pub const CARROT_GROW_SECONDS: f32 = 12.0;
 pub const CARROT_HARVEST_RADIUS: f32 = 70.0;
@@ -23,44 +25,8 @@ impl Plugin for FarmPlugin {
 #[derive(Component)]
 pub struct FarmPlot;
 
-/// Состояние одного растения. growth измеряется в секундах до полного созревания.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub struct CarrotPlant {
-    pub growth: f32,
-    pub ripe: bool,
-}
-
-impl CarrotPlant {
-    pub fn new(growth: f32) -> Self {
-        let growth = growth.clamp(0.0, CARROT_GROW_SECONDS);
-        Self {
-            growth,
-            ripe: growth >= CARROT_GROW_SECONDS,
-        }
-    }
-
-    pub fn growth_fraction(&self) -> f32 {
-        (self.growth / CARROT_GROW_SECONDS).clamp(0.0, 1.0)
-    }
-
-    pub fn tick(&mut self, delta_seconds: f32) {
-        if self.ripe {
-            return;
-        }
-        self.growth = (self.growth + delta_seconds).min(CARROT_GROW_SECONDS);
-        self.ripe = self.growth >= CARROT_GROW_SECONDS;
-    }
-
-    /// Возвращает true только при первом сборе спелого растения.
-    pub fn harvest(&mut self) -> bool {
-        if !self.ripe {
-            return false;
-        }
-        self.ripe = false;
-        self.growth = 0.0;
-        true
-    }
-}
+/// Сохраняем старое имя для существенных систем и тестов.
+pub type CarrotPlant = vertical_farm::Crop;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FarmPlotSpec {
@@ -85,10 +51,6 @@ pub fn in_harvest_range(player: Vec2, carrot: Vec2) -> bool {
     player.distance(carrot) <= CARROT_HARVEST_RADIUS
 }
 
-fn carrot_size(growth_fraction: f32) -> Vec2 {
-    Vec2::new(30.0, 18.0 + 58.0 * growth_fraction)
-}
-
 pub fn spawn_farm(
     commands: &mut Commands,
     asset_server: &AssetServer,
@@ -102,6 +64,8 @@ pub fn spawn_farm(
         let plot = commands
             .spawn((
                 FarmPlot,
+                PlotSupport::Ground,
+                WaterLevel::default(),
                 Sprite {
                     image: soil.clone(),
                     custom_size: Some(Vec2::new(spec.width, 40.0)),
@@ -133,7 +97,10 @@ pub fn spawn_farm(
                 plant,
                 Sprite {
                     image: carrot.clone(),
-                    custom_size: Some(carrot_size(plant.growth_fraction())),
+                    custom_size: Some(vertical_farm::crop_size(
+                        plant.kind,
+                        plant.growth_fraction(),
+                    )),
                     ..default()
                 },
                 Transform::from_xyz(x, 42.0, layers::CARROT - layers::FARM),
@@ -144,27 +111,89 @@ pub fn spawn_farm(
             ));
         }
     }
+
+    // Опора имеет начало в основании стены: лиана растёт вверх от неё.
+    let support = commands
+        .spawn((
+            PlotSupport::Wall,
+            WaterLevel::default(),
+            Transform::from_xyz(700.0, terrain::terrain_height(config, 700.0), layers::FARM),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
+            ChildOf(level_root),
+        ))
+        .id();
+    commands.entity(support).with_children(|parent| {
+        parent.spawn((
+            Sprite::from_color(Color::srgb(0.28, 0.18, 0.10), Vec2::new(12.0, 180.0)),
+            Transform::from_xyz(0.0, 90.0, 0.0),
+            Visibility::default(),
+            InheritedVisibility::default(),
+            ViewVisibility::default(),
+        ));
+    });
+    vertical_farm::spawn_vertical_crop(
+        commands,
+        asset_server,
+        support,
+        CropKind::Grape,
+        CARROT_GROW_SECONDS * 0.5,
+    );
 }
 
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // Query включает визуал, опору и состояние культуры.
 fn update_farm(
     time: Res<Time>,
+    season: Res<Season>,
+    weather: Res<Weather>,
     player_query: Query<&GlobalTransform, (With<Player>, Without<CarrotPlant>)>,
-    mut plant_query: Query<(&mut CarrotPlant, &GlobalTransform, &mut Sprite), Without<Player>>,
+    mut plant_query: Query<
+        (
+            Entity,
+            &mut CarrotPlant,
+            &GlobalTransform,
+            &mut Sprite,
+            &mut Transform,
+            &ChildOf,
+        ),
+        Without<Player>,
+    >,
+    plot_query: Query<(&PlotSupport, &WaterLevel)>,
     mut inventory: ResMut<Inventory>,
+    mut harvested: MessageWriter<CropHarvested>,
 ) {
     let player_position = player_query
         .single()
         .ok()
         .map(|transform| transform.translation().truncate());
 
-    for (mut plant, transform, mut sprite) in &mut plant_query {
-        plant.tick(time.delta_secs());
-        sprite.custom_size = Some(carrot_size(plant.growth_fraction()));
+    for (entity, mut plant, transform, mut sprite, mut local_transform, child_of) in
+        &mut plant_query
+    {
+        let (support, water) = plot_query
+            .get(child_of.parent())
+            .map(|(support, water)| (*support, *water))
+            .unwrap_or((PlotSupport::Ground, WaterLevel::default()));
+        let growth = vertical_farm::growth_multiplier(*season, *weather, support, &water);
+        plant.tick(time.delta_secs() * growth);
+
+        let size = vertical_farm::crop_size(plant.kind, plant.growth_fraction());
+        sprite.custom_size = Some(size);
+        if support == PlotSupport::Wall {
+            // Вертикальная культура растёт вверх от основания опоры.
+            local_transform.translation.y = size.y / 2.0;
+        }
 
         let can_harvest = player_position
             .is_some_and(|position| in_harvest_range(position, transform.translation().truncate()));
         if can_harvest && plant.harvest() {
-            inventory.collect_carrot();
+            let kind = plant.kind;
+            match kind {
+                CropKind::Carrot => inventory.collect_carrot(),
+                CropKind::Grape => inventory.collect_grapes(),
+            }
+            harvested.write(CropHarvested { entity, kind });
         }
     }
 }
