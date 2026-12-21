@@ -39,7 +39,13 @@ Source: https://kenney.nl/assets/nature-kit
 Mirror: https://github.com/ETdoFresh/kenney.nl/tree/master/kenney_natureKit_2.1
 License: CC0 1.0 Universal.
 
-Used file: `orchard/tree_oak.png` — `Side/tree_oak.png`.
+Used files:
+- `orchard/tree_oak.png` — `Side/tree_oak.png`;
+- `orchard/tree_oak_fall.png` — `Side/tree_oak_fall.png`;
+- `resources/stump.png` — `Side/stump_roundDetailed.png`;
+- `resources/log.png` — `Side/log.png`;
+- `resources/rock_large.png` — `Side/rock_tallA.png`;
+- `resources/rock_small.png` — `Side/rock_smallA.png`.
 Full license text: `licenses/kenney-nature-kit.txt`.
 
 ## Food Kit — Kenney
@@ -91,6 +97,29 @@ License: CC0 1.0 Universal.
 Used file: `robot/drone.png` — two 48×48 frames of a small flying drone.
 Full license text and attribution: `licenses/oga-drone.txt`.
 
+## Pixel Pickaxe and Axe — 6666
+
+Source: https://opengameart.org/content/pixel-pickaxe-and-axe
+Download: https://opengameart.org/sites/default/files/New%20Piskel_1.png
+License: CC0 1.0 Universal; credit is not mandatory.
+
+Used files: `tools/axe.png` and `tools/pickaxe.png` — crops of the two 32×32 frames.
+Full license text and attribution: `licenses/oga-tools.txt`.
+
+## Impact Sounds — Kenney
+
+Source: https://kenney.nl/assets/impact-sounds
+Mirror used for downloads: https://github.com/ETdoFresh/kenney.nl/tree/master/kenney_impactsounds
+License: CC0 1.0 Universal.
+
+Used files:
+- `sounds/chop.ogg` — `Audio/impactWood_medium_000.ogg`;
+- `sounds/tree_fall.ogg` — `Audio/impactWood_heavy_000.ogg`;
+- `sounds/mine.ogg` — `Audio/impactMining_000.ogg`;
+- `sounds/craft.ogg` — `Audio/impactPlank_medium_000.ogg`.
+
+Full license text: `licenses/kenney-impact-sounds.txt`.
+
 ## Animated Wild Animals — ScratchIO
 
 Source: https://opengameart.org/content/animated-wild-animals
@@ -121,5 +150,6 @@ Source: https://github.com/liberationfonts
   `ui/world_map.png` — original pixel artwork created for RustCraft.
 - `human/human_idle.png`, `human/human_run.png` and `human/human_portrait.png` —
   project-specific sprite-sheet compositions and enlargement of the CC0 poses above.
+- `resources/stick.png` — original pixel branch created for the initial crafting recipe.
 
 The original `assets/tiles.png` placeholder has been replaced by the atlas.
