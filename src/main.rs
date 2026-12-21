@@ -18,7 +18,7 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "RustCraft".into(),
-                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
                 resizable: true,
                 ..default()
             }),

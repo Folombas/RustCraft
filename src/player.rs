@@ -145,6 +145,7 @@ pub(crate) fn has_ground_contact(hits: &ShapeHits) -> bool {
     hits.iter().any(|hit| hit.normal2.y < GROUND_NORMAL_LIMIT)
 }
 
+#[allow(clippy::type_complexity)] // Query намеренно включает все компоненты состояния игрока.
 fn player_movement(
     mut commands: Commands,
     time: Res<Time>,

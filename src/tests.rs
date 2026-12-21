@@ -123,11 +123,13 @@ fn light_and_star_visibility_respect_cycle_boundaries() {
 
 #[test]
 fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
-    assert!(layers::TILEMAP < layers::NIGHT_OVERLAY);
-    assert!(layers::STATIC_PLATFORM < layers::NIGHT_OVERLAY);
-    assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
-    assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
-    assert!(layers::NIGHT_OVERLAY < layers::SKY);
+    const {
+        assert!(layers::TILEMAP < layers::NIGHT_OVERLAY);
+        assert!(layers::STATIC_PLATFORM < layers::NIGHT_OVERLAY);
+        assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
+        assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
+        assert!(layers::NIGHT_OVERLAY < layers::SKY);
+    }
 }
 
 #[test]

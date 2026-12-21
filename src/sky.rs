@@ -220,13 +220,14 @@ fn move_clouds(
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // Параметры Bevy system.
 fn update_sky(
     time: Res<Time>,
     mut cycle: ResMut<DayNightCycle>,
     mut clear_color: ResMut<ClearColor>,
     mut sun_query: Query<&mut Transform, (With<Sun>, Without<Moon>)>,
     mut moon_query: Query<&mut Transform, (With<Moon>, Without<Sun>)>,
-    mut star_query: Query<(&mut Sprite, &mut Star, &mut Transform)>,
+    mut star_query: Query<(&mut Sprite, &mut Star, &mut Transform), (Without<Sun>, Without<Moon>)>,
     mut overlay_query: Query<&mut Sprite, (With<NightOverlay>, Without<Star>)>,
     window_query: Query<&Window, With<PrimaryWindow>>,
 ) {
