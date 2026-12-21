@@ -66,6 +66,10 @@
     │   ├── sky/                # sun, moon и cloud PNG
     │   ├── shadows/blob.png    # оригинальная мягкая эллиптическая тень
     │   ├── orchard/            # дерево и спелые яблоки
+    │   ├── human/              # человек: idle/run/jump и портреты
+    │   ├── pet/                # спрайты приручённого зайки
+    │   ├── robot/              # летающий дрон-компаньон
+    │   ├── farm/               # морковь и почва грядок
     │   ├── cider/              # бочка, бутылка и иллюстрации книги
     │   ├── fonts/              # Liberation Sans с кириллицей
     │   ├── LICENSES.md
@@ -76,9 +80,12 @@
         ├── camera.rs           # MainCamera, CameraRig, CameraPosition
         ├── layers.rs           # константы z-слоёв сцены
         ├── background.rs       # parallax и resize горизонта
+        ├── animation.rs        # общий SpriteAnimation и animate_sprites
         ├── menu.rs             # GameState, стартовое меню, кнопки и справка
         ├── physics.rs          # PhysicsPlugins::default(), Gravity(-981)
-        ├── player.rs           # зайка, atlas idle/run, ShapeCaster и движение
+        ├── player.rs           # человек, idle/run/jump, ShapeCaster и движение
+        ├── pet.rs              # Pet, приручение, сытость, кормление и follow
+        ├── robot.rs            # RobotCompanion, летающий дрон и follow
         ├── world.rs            # WorldPlugin, WorldObject, платформы и cleanup
         ├── inventory.rs        # Inventory: яблоки, морковь и сидр
         ├── orchard.rs          # AppleTree, RipeApple и сбор урожая
@@ -117,9 +124,13 @@
   `Esc` и мышь закрывают панели.
 - `CiderPlugin`: бочка у spawn, варка 6 секунд, HUD и книга рецептов с иллюстрациями,
   схемой, кнопками «Сварить сидр» и «Закрыть». `B` открывает книгу, `E` у бочки открывает её у станции.
-- Игрок: зайка с CC0 atlas idle/run, `RigidBody::Dynamic`, `Collider::rectangle(42, 44)`.
+- Игрок: человек с CC0 atlas idle/run/jump, `RigidBody::Dynamic`,
+  `Collider::rectangle(42, 72)`; общий `AnimationPlugin` переключает кадры.
+- `PetPlugin`: дикий заяц становится приручённым после 3 кормлений морковью;
+  `F` рядом с питомцем тратит одну морковь. Сытость падает, голодный питомец перестаёт следовать.
+- `RobotPlugin`: летающий дрон следует за игроком с сглаживанием и синусоидальным покачиванием.
 - Управление: стрелки влево/вправо, `ArrowUp`/`Space` для прыжка;
-  `B` — книга рецептов, `E` у бочки — взаимодействие со станцией, мышь — кнопки UI.
+  `B` — книга рецептов, `E` у бочки — взаимодействие со станцией, `F` — кормление зайки, мышь — кнопки UI.
 - Grounded проверяется downward `ShapeCaster` и `ShapeHits`, а не `abs(velocity.y)`.
 - Есть coyote time `0.12s` и jump buffer `0.12s`.
 - Following camera: `CameraRig` с follow speed, look-ahead и vertical offset; clamp по world bounds.
@@ -130,7 +141,7 @@
 - Солнце, луна, 50 звёзд и облака используют PNG; позиции компенсируют `CameraPosition`.
 - Ночной оверлей также остаётся покрывать экран при движении камеры и resize.
 - Мягкие blob-тени используют `assets/shadows/blob.png`; `SunLight` задаёт direction/intensity.
-- Слои: горы < tilemap < тени < платформы < станция/деревья/яблоки < игрок < ночной оверлей < небо < UI.
+- Слои: горы < tilemap < тени < платформы < станция/деревья/яблоки < грядки < питомец < робот < игрок < ночной оверлей < небо < UI.
 - `TilemapTexture::Vector` использует три отдельных 32×32 PNG, потому что atlas feature не включена.
 - `assets/tiles.png` — atlas 96×32 для будущего использования, сейчас tilemap его не загружает.
 
@@ -323,8 +334,8 @@
 
 ### Реализовано в текущем срезе
 
-- `player.rs`: Pac-Man заменён на зайку с CC0 sprite-листами `player/rabbit_idle.png`
-  (10 кадров 32×26) и `player/rabbit_run.png` (6 кадров 32×26). `TextureAtlasLayout`
+- `player.rs`: Pac-Man заменён на зайку с CC0 sprite-листами `pet/rabbit_idle.png`
+  (10 кадров 32×26) и `pet/rabbit_run.png` (6 кадров 32×26). `TextureAtlasLayout`
   и `RabbitAnimation` переключают кадры таймером; idle/run видимость зависит от
   горизонтальной скорости. Исходные кадры смотрят влево, поэтому flip инвертирован.
   Collider изменён на rectangle 42×44, cast shape — 40×42; coyote/jump buffer сохранены.
@@ -366,6 +377,53 @@
 - `a225072 feat(gameplay): add animated rabbit carrot farm and game panels` — игровой срез.
 - Этот documentation handoff сохраняется отдельным локальным commit.
 - Push не выполнялся; собственные runtime-процессы остановлены.
+
+---
+
+## 15. Handoff человека, питомца и летающего робота
+
+### Реализовано
+
+- `animation.rs`: общий `SpriteAnimation` и `AnimationPlugin` для покадровой анимации
+  героя, питомца и робота. `next_animation_frame` зацикляет atlas-кадры.
+- `player.rs`: основной герой теперь человек. Используются CC0 спрайты Kenney Toon
+  Characters: `human/human_idle.png` (2 кадра 96×128), `human/human_run.png` (8 кадров)
+  и `human/human_jump.png`. Idle/run/jump выбираются по `LinearVelocity`; collider —
+  rectangle 42×72, cast shape — 40×70. Физика, coyote time и jump buffer сохранены.
+- `pet.rs`: спрайты зайки перенесены в `assets/pet/`. Изначально он дикий и не следует за героем.
+  Три кормления морковью дают `trust = 3` и приручают его. `F` рядом с питомцем
+  списывает одну морковь через `Inventory::consume_carrot`; сытость растёт на 40,
+  максимум 100, а после приручения медленно падает. При нулевой сытости следование останавливается.
+- `robot.rs`: `RobotCompanion` — CC0 дрон NettySvit с двумя кадрами 48×48.
+  Робот следует за героем без физики, с экспоненциальным сглаживанием и синусоидальным
+  покачиванием; HUD показывает «Робот-помощник: на связи».
+- `menu.rs` и `game_ui.rs` используют портрет и метку человека. В рюкзаке и на карте
+  исправлены подписи: теперь это рюкзак и позиция героя, а не зайки.
+- Лицензии Kenney Toon Characters и OpenGameArt Drone добавлены в `assets/LICENSES.md`.
+
+### Проверки
+
+- `cargo fmt --check`, `cargo check`, `cargo test` (**27 passed**) и
+  `cargo clippy --all-targets -- -D warnings` — успешно.
+- Runtime проверен после исправления фильтров видимости: мир, человек, заяц и дрон
+  отображаются; ошибок `B0001`, `B0004`, panic и загрузки ассетов нет.
+- Реальный сценарий: отсутствие моркови даёт сообщение; сбор урожая пополняет инвентарь;
+  три нажатия `F` возле зайки меняют доверие `0/3 → 3/3`, статус становится «приручён»;
+  после движения зайка следует за героем, а дрон сохраняет позицию рядом.
+- Первоначальная ошибка pose-systems скрывала все entity с `Visibility`, потому что
+  query не требовали маркеров спрайта. Исправлены `Or<(With<HumanIdle>, ...)>` и
+  `Or<(With<PetIdle>, ...)>`; финальный runtime проверен после исправления.
+- Известные Vulkan/GLIBCXX и Outdated swap chain warnings остаются вне игровой логики.
+- Скриншоты: `/tmp/rustcraft-human-menu.png`, `/tmp/rustcraft-companions-game.png`,
+  `/tmp/rustcraft-pet-fed.png`, `/tmp/rustcraft-pet-tamed.png`,
+  `/tmp/rustcraft-pet-follows.png`, `/tmp/rustcraft-human-map.png`.
+
+### Git
+
+- `7d871db feat(companions): add human hero tamed pet and flying robot` — код и ассеты.
+- README и этот handoff сохраняются отдельным documentation commit.
+- Push не выполнялся; собственные runtime-процессы остановлены.
+- Оконный borderless fullscreen и in-game выход остаются отдельной отложенной задачей.
 
 ---
 
