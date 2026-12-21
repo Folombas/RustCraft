@@ -3,6 +3,7 @@ use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
 mod config;
+mod layers;
 mod menu;
 mod physics;
 mod player;

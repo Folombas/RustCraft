@@ -2,6 +2,8 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use std::f32::consts::PI;
 
+use crate::layers;
+
 pub struct SkyPlugin;
 
 impl Plugin for SkyPlugin {
@@ -10,7 +12,7 @@ impl Plugin for SkyPlugin {
             timer: Timer::from_seconds(80.0, TimerMode::Repeating),
         })
         .add_systems(Startup, (spawn_sky, spawn_clouds))
-        .add_systems(Update, (update_sky, move_clouds));
+        .add_systems(Update, (update_sky, move_clouds).chain());
     }
 }
 
@@ -26,12 +28,17 @@ struct Sun;
 struct Moon;
 
 #[derive(Component)]
-struct Star;
+struct Star {
+    x_frac: f32,
+    y_frac: f32,
+}
 
 #[derive(Component)]
 struct Cloud {
     speed: f32,
     width: f32,
+    x_frac: f32,
+    y_frac: f32,
 }
 
 #[derive(Component)]
@@ -64,7 +71,7 @@ const LIGHT_KEYS: &[(f32, f32)] = &[
     (1.00, 0.35),
 ];
 
-fn sample_sky(t: f32) -> Color {
+pub(crate) fn sample_sky(t: f32) -> Color {
     for i in 0..SKY_KEYS.len() - 1 {
         let a = SKY_KEYS[i];
         let b = SKY_KEYS[i + 1];
@@ -79,7 +86,7 @@ fn sample_sky(t: f32) -> Color {
     Color::srgb(0.53, 0.81, 0.92)
 }
 
-fn sample_light(t: f32) -> f32 {
+pub(crate) fn sample_light(t: f32) -> f32 {
     for i in 0..LIGHT_KEYS.len() - 1 {
         let a = LIGHT_KEYS[i];
         let b = LIGHT_KEYS[i + 1];
@@ -91,7 +98,7 @@ fn sample_light(t: f32) -> f32 {
     1.0
 }
 
-fn star_visibility(t: f32) -> f32 {
+pub(crate) fn star_visibility(t: f32) -> f32 {
     if t < 0.5 {
         0.0
     } else if t < 0.6 {
@@ -103,17 +110,27 @@ fn star_visibility(t: f32) -> f32 {
     }
 }
 
+fn window_size(window_query: &Query<&Window, With<PrimaryWindow>>) -> (f32, f32) {
+    window_query
+        .single()
+        .map(|window| (window.width(), window.height()))
+        .unwrap_or((1920.0, 1080.0))
+}
+
 fn spawn_sky(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    window_query: Query<&Window, With<PrimaryWindow>>,
 ) {
+    let (width, height) = window_size(&window_query);
+
     // Солнце
     let sun_color = materials.add(ColorMaterial::from(Color::srgb(1.0, 0.85, 0.1)));
     commands.spawn((
         Mesh2d(meshes.add(Circle::new(40.0))),
         MeshMaterial2d(sun_color),
-        Transform::from_xyz(-300.0, 200.0, 0.05),
+        Transform::from_xyz(-300.0, 200.0, layers::SKY + 0.1),
         Sun,
     ));
 
@@ -122,31 +139,34 @@ fn spawn_sky(
     commands.spawn((
         Mesh2d(meshes.add(Circle::new(30.0))),
         MeshMaterial2d(moon_color),
-        Transform::from_xyz(-300.0, 200.0, 0.06),
+        Transform::from_xyz(-300.0, 200.0, layers::SKY + 0.2),
         Moon,
     ));
 
-    // Звёзды (50 штук)
+    // Звёзды хранят нормализованные координаты и пересчитываются при resize.
     for i in 0..50 {
-        let x = -900.0 + (i as f32 * 37.0) % 1800.0;
-        let y = 100.0 + (i as f32 * 53.0) % 400.0;
+        let x_frac = ((i as f32 * 37.0) % 1800.0) / 1800.0 - 0.5;
+        let y_frac = 0.1 + ((i as f32 * 53.0) % 400.0) / 400.0 * 0.4;
         commands.spawn((
             Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.0), Vec2::splat(3.0)),
-            Transform::from_xyz(x, y, 0.04),
-            Star,
+            Transform::from_xyz(x_frac * width, y_frac * height, layers::SKY),
+            Star { x_frac, y_frac },
         ));
     }
 
-    // Ночной оверлей (затемняет игровые объекты, но не небо)
+    // Оверлей находится выше игрового мира, но ниже солнца, луны и облаков.
     commands.spawn((
-        Sprite::from_color(Color::srgba(0.02, 0.02, 0.08, 0.0), Vec2::new(5000.0, 5000.0)),
-        Transform::from_xyz(0.0, 0.0, 0.2),
+        Sprite::from_color(
+            Color::srgba(0.02, 0.02, 0.08, 0.0),
+            Vec2::new(width * 2.0, height * 2.0),
+        ),
+        Transform::from_xyz(0.0, 0.0, layers::NIGHT_OVERLAY),
         NightOverlay,
     ));
 }
 
 fn spawn_clouds(mut commands: Commands, window_query: Query<&Window, With<PrimaryWindow>>) {
-    let width = window_query.single().map(|w| w.width()).unwrap_or(1920.0);
+    let (width, height) = window_size(&window_query);
 
     let cloud_data = [
         (-0.8, 0.6, 180.0, 40.0, 15.0),
@@ -157,30 +177,46 @@ fn spawn_clouds(mut commands: Commands, window_query: Query<&Window, With<Primar
     ];
 
     for (x_frac, y_frac, w, h, speed) in cloud_data {
-        let x = width * x_frac;
-        let y = 200.0 + 150.0 * y_frac;
         commands.spawn((
             Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.75), Vec2::new(w, h)),
-            Transform::from_xyz(x, y, 0.1),
-            Cloud { speed, width: w },
+            Transform::from_xyz(x_frac * width, y_frac * height, layers::SKY + 0.3),
+            Cloud {
+                speed,
+                width: w,
+                x_frac,
+                y_frac,
+            },
         ));
     }
 }
 
 fn move_clouds(
     time: Res<Time>,
-    mut query: Query<(&Cloud, &mut Transform)>,
+    mut query: Query<(&mut Cloud, &mut Transform)>,
     window_query: Query<&Window, With<PrimaryWindow>>,
 ) {
-    let half_width = window_query.single().map(|w| w.width() / 2.0).unwrap_or(960.0);
+    let Ok(window) = window_query.single() else {
+        return;
+    };
+    let width = window.width().max(1.0);
+    let height = window.height().max(1.0);
 
-    for (cloud, mut transform) in query.iter_mut() {
-        transform.translation.x += cloud.speed * time.delta_secs();
+    for (mut cloud, mut transform) in &mut query {
+        // Нормализованная скорость не зависит от размера окна.
+        cloud.x_frac += cloud.speed * time.delta_secs() / width;
+        let margin = (cloud.width * 0.5 + 200.0) / width;
+        let min_x = -0.5 - margin;
+        let max_x = 0.5 + margin;
 
-        // Заворачиваем облако, когда оно уходит за правый край
-        if transform.translation.x > half_width + 200.0 {
-            transform.translation.x = -half_width - 200.0;
+        if cloud.x_frac > max_x {
+            cloud.x_frac = min_x;
+        } else if cloud.x_frac < min_x {
+            // При resize облако не должно надолго оставаться за экраном.
+            cloud.x_frac = min_x;
         }
+
+        transform.translation.x = cloud.x_frac * width;
+        transform.translation.y = cloud.y_frac * height;
     }
 }
 
@@ -190,31 +226,33 @@ fn update_sky(
     mut clear_color: ResMut<ClearColor>,
     mut sun_query: Query<&mut Transform, (With<Sun>, Without<Moon>)>,
     mut moon_query: Query<&mut Transform, (With<Moon>, Without<Sun>)>,
-    mut star_query: Query<&mut Sprite, With<Star>>,
+    mut star_query: Query<(&mut Sprite, &mut Star, &mut Transform)>,
     mut overlay_query: Query<&mut Sprite, (With<NightOverlay>, Without<Star>)>,
     window_query: Query<&Window, With<PrimaryWindow>>,
 ) {
     cycle.timer.tick(time.delta());
     let t = cycle.timer.fraction();
 
-    let width = window_query.single().map(|w| w.width()).unwrap_or(1920.0);
-    let height = window_query.single().map(|w| w.height()).unwrap_or(1080.0);
+    let (width, height) = window_size(&window_query);
 
     // Цвет неба
     clear_color.0 = sample_sky(t);
 
-    // Освещённость и звёзды
+    // Освещённость, звёзды и их позиции относительно текущего окна
     let light = sample_light(t);
     let star_vis = star_visibility(t);
 
-    for mut sprite in star_query.iter_mut() {
+    for (mut sprite, star, mut transform) in &mut star_query {
         sprite.color.set_alpha(star_vis);
+        transform.translation.x = star.x_frac * width;
+        transform.translation.y = star.y_frac * height;
     }
 
-    // Ночной оверлей: чем темнее, тем сильнее затемнение
+    // Ночной оверлей: затемняет мир, но не небесные объекты и UI.
     let overlay_alpha = (1.0 - light) * 0.55;
     for mut sprite in overlay_query.iter_mut() {
         sprite.color.set_alpha(overlay_alpha);
+        sprite.custom_size = Some(Vec2::new(width * 2.0, height * 2.0));
     }
 
     // Движение солнца и луны по дуге

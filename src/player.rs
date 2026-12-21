@@ -1,4 +1,5 @@
 use crate::config::WorldConfig;
+use crate::layers;
 use crate::menu::GameState;
 use avian2d::math::RVec2;
 use avian2d::prelude::*;
@@ -87,7 +88,7 @@ fn spawn_player(
             CoyoteTime(0.0),
             JumpBuffer(0.0),
             LockedAxes::ROTATION_LOCKED,
-            Transform::from_xyz(config.player_spawn.x, config.player_spawn.y, 1.0),
+            Transform::from_xyz(config.player_spawn.x, config.player_spawn.y, layers::PLAYER),
         ))
         .with_children(|parent| {
             // Визуальная обёртка: её scale.x отвечает за направление взгляда

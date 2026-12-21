@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
 use crate::config::WorldConfig;
+use crate::layers;
 use crate::menu::GameState;
 
 pub struct WorldPlugin;
@@ -120,7 +121,7 @@ fn spawn_tilemap(
                         texture_index: TileTextureIndex(0),
                         ..Default::default()
                     },
-                    Transform::from_xyz(world_position.x, world_position.y, 0.4),
+                    Transform::from_xyz(world_position.x, world_position.y, layers::TILEMAP),
                     RigidBody::Static,
                     Collider::rectangle(tile_size, tile_size),
                     WorldObject::new(WorldObjectKind::Tile),
@@ -139,6 +140,7 @@ fn spawn_tilemap(
     let grid_size = tilemap_tile_size.into();
 
     commands.entity(tilemap_entity).insert(TilemapBundle {
+        transform: Transform::from_xyz(0.0, 0.0, layers::TILEMAP),
         grid_size,
         map_type: TilemapType::Square,
         size: map_size,
@@ -159,7 +161,7 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
     commands.spawn((
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
-        Transform::from_xyz(-half_width - wall_thickness / 2.0, 0.0, 0.4),
+        Transform::from_xyz(-half_width - wall_thickness / 2.0, 0.0, layers::TILEMAP),
         WorldObject::new(WorldObjectKind::Wall),
         ChildOf(level_root),
     ));
@@ -168,7 +170,7 @@ fn spawn_walls(commands: &mut Commands, config: &WorldConfig, level_root: Entity
     commands.spawn((
         RigidBody::Static,
         Collider::rectangle(wall_thickness, wall_height),
-        Transform::from_xyz(half_width + wall_thickness / 2.0, 0.0, 0.4),
+        Transform::from_xyz(half_width + wall_thickness / 2.0, 0.0, layers::TILEMAP),
         WorldObject::new(WorldObjectKind::Wall),
         ChildOf(level_root),
     ));
@@ -199,7 +201,7 @@ fn spawn_platforms(
         commands.spawn((
             Mesh2d(meshes.add(Rectangle::new(width, height))),
             MeshMaterial2d(static_color.clone()),
-            Transform::from_xyz(x, y, 0.4),
+            Transform::from_xyz(x, y, layers::STATIC_PLATFORM),
             RigidBody::Static,
             Collider::rectangle(width, height),
             WorldObject::new(WorldObjectKind::StaticPlatform),
@@ -224,7 +226,7 @@ fn spawn_platforms(
         commands.spawn((
             Mesh2d(meshes.add(Rectangle::new(width, height))),
             MeshMaterial2d(moving_color.clone()),
-            Transform::from_xyz(x, start_y, 0.5),
+            Transform::from_xyz(x, start_y, layers::MOVING_PLATFORM),
             RigidBody::Kinematic,
             Collider::rectangle(width, height),
             LinearVelocity(Vec2::new(0.0, speed * direction)),
