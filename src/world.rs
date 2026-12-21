@@ -4,6 +4,7 @@ use bevy_ecs_tilemap::prelude::*;
 
 use crate::cider;
 use crate::config::WorldConfig;
+use crate::farm;
 use crate::layers;
 use crate::menu::GameState;
 use crate::orchard;
@@ -110,6 +111,7 @@ fn spawn_world(mut commands: Commands, asset_server: Res<AssetServer>, config: R
         level_root,
     );
     cider::spawn_cider_station(&mut commands, &asset_server, &config, level_root);
+    farm::spawn_farm(&mut commands, &asset_server, &config, level_root);
 }
 
 fn spawn_tilemap(

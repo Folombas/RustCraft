@@ -7,6 +7,8 @@ mod background;
 mod camera;
 mod cider;
 mod config;
+mod farm;
+mod game_ui;
 mod inventory;
 mod layers;
 mod menu;
@@ -24,6 +26,7 @@ fn main() {
     App::new()
         .add_plugins(
             DefaultPlugins
+                .set(ImagePlugin::default_nearest())
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "RustCraft".into(),
@@ -47,8 +50,10 @@ fn main() {
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(world::WorldPlugin)
+        .add_plugins(farm::FarmPlugin)
         .add_plugins(orchard::OrchardPlugin)
         .add_plugins(cider::CiderPlugin)
+        .add_plugins(game_ui::GameUiPlugin)
         .add_plugins(physics::PhysicsPlugin)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(shadows::ShadowsPlugin)

@@ -6,10 +6,12 @@ use crate::background::{mountain_base_position, parallax_position};
 use crate::camera::clamp_camera_position;
 use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
+use crate::farm::{CARROT_GROW_SECONDS, CarrotPlant, farm_plot_specs, in_harvest_range};
+use crate::game_ui::{backpack_summary, inventory_summary, map_marker_position};
 use crate::inventory::Inventory;
 use crate::layers;
 use crate::orchard::in_collection_range;
-use crate::player::{Player, cleanup_player, has_ground_contact};
+use crate::player::{Player, cleanup_player, has_ground_contact, next_animation_frame};
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
 use crate::world::{
     LevelRoot, SimpleRng, cleanup_world, moving_platform_specs, static_platform_specs,
@@ -100,6 +102,7 @@ fn custom_world_size_updates_coordinates_and_walls() {
 fn cider_recipe_consumes_exactly_three_apples() {
     let mut inventory = Inventory {
         apples: 2,
+        carrots: 0,
         cider: 0,
     };
     assert!(!inventory.consume_cider_ingredients());
@@ -117,6 +120,7 @@ fn cider_recipe_consumes_exactly_three_apples() {
 fn brewing_requires_a_station_and_consumes_ingredients_once() {
     let mut inventory = Inventory {
         apples: 3,
+        carrots: 0,
         cider: 0,
     };
     let mut brewing = BrewingState::default();
@@ -132,6 +136,7 @@ fn brewing_requires_a_station_and_consumes_ingredients_once() {
 fn brewing_finishes_after_six_seconds() {
     let mut inventory = Inventory {
         apples: 3,
+        carrots: 0,
         cider: 0,
     };
     let mut brewing = BrewingState::default();
@@ -264,8 +269,10 @@ fn render_layers_keep_gameplay_below_overlay_and_sky_above_it() {
         assert!(layers::SHADOW < layers::MOVING_PLATFORM);
         assert!(layers::MOVING_PLATFORM < layers::STATION);
         assert!(layers::STATION < layers::TREE);
-        assert!(layers::TREE < layers::APPLE);
-        assert!(layers::APPLE < layers::PLAYER);
+        assert!(layers::TREE < layers::FARM);
+        assert!(layers::FARM < layers::APPLE);
+        assert!(layers::APPLE < layers::CARROT);
+        assert!(layers::CARROT < layers::PLAYER);
         assert!(layers::MOVING_PLATFORM < layers::NIGHT_OVERLAY);
         assert!(layers::PLAYER + 0.3 < layers::NIGHT_OVERLAY);
         assert!(layers::NIGHT_OVERLAY < layers::SKY);
@@ -319,4 +326,72 @@ fn player_cleanup_despawns_visual_children() {
     assert!(world.get_entity(root).is_err());
     assert!(world.get_entity(visual).is_err());
     assert!(world.get_entity(eye).is_err());
+}
+
+#[test]
+fn rabbit_animation_wraps_through_all_frames() {
+    assert_eq!(next_animation_frame(0, 6), 1);
+    assert_eq!(next_animation_frame(5, 6), 0);
+    assert_eq!(next_animation_frame(9, 10), 0);
+}
+
+#[test]
+fn carrots_grow_then_can_be_harvested_and_regrown() {
+    let mut plant = CarrotPlant::new(0.0);
+    assert!(!plant.harvest());
+
+    plant.tick(CARROT_GROW_SECONDS);
+    assert!(plant.ripe);
+    assert!(plant.harvest());
+    assert!(!plant.ripe);
+    assert_eq!(plant.growth, 0.0);
+    assert!(!plant.harvest());
+
+    plant.tick(CARROT_GROW_SECONDS * 0.5);
+    assert!(!plant.ripe);
+    plant.tick(CARROT_GROW_SECONDS * 0.5);
+    assert!(plant.ripe);
+}
+
+#[test]
+fn carrot_collection_uses_a_forgiving_radius() {
+    assert!(in_harvest_range(Vec2::ZERO, Vec2::new(69.0, 0.0)));
+    assert!(!in_harvest_range(Vec2::ZERO, Vec2::new(71.0, 0.0)));
+}
+
+#[test]
+fn farm_has_several_plots_with_multiple_plants() {
+    let specs = farm_plot_specs(&WorldConfig::default());
+    assert_eq!(specs.len(), 3);
+    assert!(specs.iter().all(|spec| spec.plants == 4));
+    assert!(specs.iter().all(|spec| spec.width >= 150.0));
+}
+
+#[test]
+fn inventory_and_backpack_include_carrots() {
+    let mut inventory = Inventory::default();
+    inventory.collect_apple();
+    inventory.collect_carrot();
+    inventory.collect_carrot();
+    inventory.add_cider();
+
+    assert_eq!(inventory.total_items(), 4);
+    assert_eq!(inventory.used_slots(), 3);
+    assert!(inventory_summary(&inventory).contains("Морковь: 2"));
+    assert!(backpack_summary(&inventory).contains("Всего находок: 4"));
+}
+
+#[test]
+fn map_marker_follows_player_and_stays_inside_map() {
+    let config = WorldConfig::default();
+    let center = map_marker_position(Vec2::ZERO, &config);
+    assert_close(center.x, 308.0);
+    assert_close(center.y, 140.0);
+
+    let spawn = map_marker_position(config.player_spawn, &config);
+    assert!(spawn.y > center.y);
+    assert_eq!(
+        map_marker_position(Vec2::new(99999.0, 99999.0), &config),
+        Vec2::new(616.0, 0.0)
+    );
 }

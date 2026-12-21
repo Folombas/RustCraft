@@ -4,6 +4,7 @@ use bevy::prelude::*;
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Inventory {
     pub apples: u32,
+    pub carrots: u32,
     pub cider: u32,
 }
 
@@ -12,6 +13,25 @@ impl Inventory {
 
     pub fn collect_apple(&mut self) {
         self.apples = self.apples.saturating_add(1);
+    }
+
+    pub fn collect_carrot(&mut self) {
+        self.carrots = self.carrots.saturating_add(1);
+    }
+
+    /// Общее число предметов показывает, насколько заполнен рюкзак.
+    pub fn total_items(&self) -> u32 {
+        self.apples
+            .saturating_add(self.carrots)
+            .saturating_add(self.cider)
+    }
+
+    /// Число разных типов предметов, занятых в рюкзаке.
+    pub fn used_slots(&self) -> u32 {
+        [self.apples, self.carrots, self.cider]
+            .into_iter()
+            .filter(|count| *count > 0)
+            .count() as u32
     }
 
     pub fn can_brew_cider(&self) -> bool {

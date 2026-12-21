@@ -14,7 +14,12 @@ impl Plugin for PlayerPlugin {
             .add_systems(OnExit(GameState::Playing), cleanup_player)
             .add_systems(
                 Update,
-                (player_movement, flip_visual, animate_pacman)
+                (
+                    player_movement,
+                    flip_visual,
+                    update_rabbit_pose,
+                    animate_rabbit,
+                )
                     .chain()
                     .run_if(in_state(GameState::Playing)),
             );
@@ -45,34 +50,59 @@ const COYOTE_DURATION: f32 = 0.12;
 const JUMP_BUFFER_DURATION: f32 = 0.12;
 const GROUND_NORMAL_LIMIT: f32 = -0.5;
 
-/// Корневой узел визуала (чтобы разворачивать Pac-Man по X)
+const RABBIT_FRAME_SIZE: UVec2 = UVec2::new(32, 26);
+const RABBIT_RUN_FRAMES: usize = 6;
+const RABBIT_IDLE_FRAMES: usize = 10;
+
+/// Корневой узел визуала: его scale.x разворачивает зайца по direction.
 #[derive(Component)]
 struct PlayerVisual;
 
-/// Рот-треугольник (для анимации «чавканья»)
 #[derive(Component)]
-struct PacMouth;
+struct RabbitIdle;
+
+#[derive(Component)]
+struct RabbitRun;
+
+/// Таймер и число кадров для одного из двух sprite-листов зайца.
+#[derive(Component)]
+struct RabbitAnimation {
+    timer: Timer,
+    frame_count: usize,
+}
+
+impl RabbitAnimation {
+    fn new(frame_count: usize, frame_duration: f32) -> Self {
+        Self {
+            timer: Timer::from_seconds(frame_duration, TimerMode::Repeating),
+            frame_count,
+        }
+    }
+}
 
 fn spawn_player(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
     config: Res<WorldConfig>,
 ) {
-    let yellow = materials.add(Color::srgb(1.0, 0.85, 0.0));
-    let dark = materials.add(Color::srgb(0.08, 0.09, 0.14));
-    let white = materials.add(Color::WHITE);
-    let black = materials.add(Color::BLACK);
-
-    let body_mesh = meshes.add(Circle::new(16.0));
-    let mouth_mesh = meshes.add(Triangle2d::new(
-        Vec2::new(0.0, 0.0),
-        Vec2::new(16.0, -10.0),
-        Vec2::new(16.0, 10.0),
+    // Исходные листы состоят из кадров 32×26: run — 6 кадров, idle — 10.
+    let run_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        RABBIT_FRAME_SIZE,
+        RABBIT_RUN_FRAMES as u32,
+        1,
+        None,
+        None,
     ));
-    let eye_white_mesh = meshes.add(Circle::new(4.5));
-    let pupil_mesh = meshes.add(Circle::new(2.2));
+    let idle_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        RABBIT_FRAME_SIZE,
+        RABBIT_IDLE_FRAMES as u32,
+        1,
+        None,
+        None,
+    ));
+    let run_image = asset_server.load("player/rabbit_run.png");
+    let idle_image = asset_server.load("player/rabbit_idle.png");
 
     let player_entity = commands
         .spawn((
@@ -83,11 +113,17 @@ fn spawn_player(
             },
             ShadowTarget,
             RigidBody::Dynamic,
-            Collider::circle(16.0),
+            // Прямоугольник лучше соответствует телу и лапам зайца, чем круг Pac-Man.
+            Collider::rectangle(42.0, 44.0),
             // Немного меньший cast shape не задевает собственный collider.
-            ShapeCaster::new(Collider::circle(15.5), RVec2::ZERO, 0.0, Dir2::NEG_Y)
-                .with_max_distance(6.0)
-                .with_target_distance(1.0),
+            ShapeCaster::new(
+                Collider::rectangle(40.0, 42.0),
+                RVec2::ZERO,
+                0.0,
+                Dir2::NEG_Y,
+            )
+            .with_max_distance(6.0)
+            .with_target_distance(1.0),
             CoyoteTime(0.0),
             JumpBuffer(0.0),
             LockedAxes::ROTATION_LOCKED,
@@ -97,7 +133,6 @@ fn spawn_player(
             ViewVisibility::default(),
         ))
         .with_children(|parent| {
-            // Визуальная обёртка: её scale.x отвечает за направление взгляда
             parent
                 .spawn((
                     PlayerVisual,
@@ -107,40 +142,36 @@ fn spawn_player(
                     ViewVisibility::default(),
                 ))
                 .with_children(|visual| {
-                    // Жёлтое тело-круг
                     visual.spawn((
-                        Mesh2d(body_mesh),
-                        MeshMaterial2d(yellow),
-                        Transform::from_xyz(0.0, 0.0, 0.0),
-                    ));
-                    // Тёмный рот (выглядит как вырез в круге)
-                    visual.spawn((
-                        PacMouth,
-                        Mesh2d(mouth_mesh),
-                        MeshMaterial2d(dark),
-                        Transform::from_xyz(0.0, 0.0, 0.1),
-                    ));
-                    // Левый глаз
-                    visual.spawn((
-                        Mesh2d(eye_white_mesh.clone()),
-                        MeshMaterial2d(white.clone()),
-                        Transform::from_xyz(-3.0, 8.0, 0.2),
+                        RabbitIdle,
+                        Sprite::from_atlas_image(
+                            idle_image,
+                            TextureAtlas {
+                                layout: idle_layout,
+                                index: 0,
+                            },
+                        ),
+                        // Небольшой offset ставит лапы на уровень collider.
+                        Transform::from_xyz(0.0, 3.0, 0.0).with_scale(Vec3::splat(2.0)),
+                        RabbitAnimation::new(RABBIT_IDLE_FRAMES, 1.0 / 5.0),
+                        Visibility::default(),
+                        InheritedVisibility::default(),
+                        ViewVisibility::default(),
                     ));
                     visual.spawn((
-                        Mesh2d(pupil_mesh.clone()),
-                        MeshMaterial2d(black.clone()),
-                        Transform::from_xyz(-1.5, 8.3, 0.3),
-                    ));
-                    // Правый глаз
-                    visual.spawn((
-                        Mesh2d(eye_white_mesh),
-                        MeshMaterial2d(white),
-                        Transform::from_xyz(6.0, 7.0, 0.2),
-                    ));
-                    visual.spawn((
-                        Mesh2d(pupil_mesh),
-                        MeshMaterial2d(black),
-                        Transform::from_xyz(7.5, 7.3, 0.3),
+                        RabbitRun,
+                        Sprite::from_atlas_image(
+                            run_image,
+                            TextureAtlas {
+                                layout: run_layout,
+                                index: 0,
+                            },
+                        ),
+                        Transform::from_xyz(0.0, 3.0, 0.1).with_scale(Vec3::splat(2.0)),
+                        RabbitAnimation::new(RABBIT_RUN_FRAMES, 1.0 / 12.0),
+                        Visibility::Hidden,
+                        InheritedVisibility::default(),
+                        ViewVisibility::default(),
                     ));
                 });
         })
@@ -150,14 +181,14 @@ fn spawn_player(
         &mut commands,
         &asset_server,
         player_entity,
-        Vec2::new(30.0, 10.0),
+        Vec2::new(44.0, 12.0),
         config.ground_y(),
     );
 }
 
 pub(crate) fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {
     for entity in &query {
-        // Дочерние сущности визуала удаляются вместе с корнем игрока.
+        // Дочерние sprite-листы удаляются вместе с корнем игрока.
         commands.entity(entity).despawn();
     }
 }
@@ -235,19 +266,59 @@ fn player_movement(
     }
 }
 
-/// Разворачиваем визуал Pac-Man по направлению движения
-fn flip_visual(query: Query<&Player>, mut visual_query: Query<&mut Transform, With<PlayerVisual>>) {
-    for player in &query {
+/// Разворачиваем только визуал, не меняя физический collider.
+fn flip_visual(
+    player_query: Query<&Player, (With<Player>, Without<PlayerVisual>)>,
+    mut visual_query: Query<&mut Transform, (With<PlayerVisual>, Without<Player>)>,
+) {
+    for player in &player_query {
         for mut transform in &mut visual_query {
-            transform.scale.x = if player.facing >= 0.0 { 1.0 } else { -1.0 };
+            // Исходные кадры смотрят влево, поэтому разворот инвертирован.
+            transform.scale.x = if player.facing >= 0.0 { -1.0 } else { 1.0 };
         }
     }
 }
 
-/// Анимация открывания/закрывания рта Pac-Man
-fn animate_pacman(time: Res<Time>, mut query: Query<&mut Transform, With<PacMouth>>) {
-    let chomp = (time.elapsed_secs() * 12.0).sin().abs() * 0.7 + 0.3;
-    for mut transform in &mut query {
-        transform.scale.y = chomp;
+/// Показываем run во время движения и idle в покое.
+#[allow(clippy::type_complexity)] // Фильтры нужны для disjoint access к visibility.
+fn update_rabbit_pose(
+    player_query: Query<&LinearVelocity, (With<Player>, Without<RabbitIdle>, Without<RabbitRun>)>,
+    mut idle_query: Query<&mut Visibility, (With<RabbitIdle>, Without<Player>, Without<RabbitRun>)>,
+    mut run_query: Query<&mut Visibility, (With<RabbitRun>, Without<Player>, Without<RabbitIdle>)>,
+) {
+    let moving = player_query
+        .single()
+        .map(|velocity| velocity.x.abs() > 1.0)
+        .unwrap_or(false);
+
+    for mut visibility in &mut idle_query {
+        *visibility = if moving {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
+    }
+    for mut visibility in &mut run_query {
+        *visibility = if moving {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+pub(crate) fn next_animation_frame(current: usize, frame_count: usize) -> usize {
+    (current + 1) % frame_count
+}
+
+/// Переключаем кадры atlas; ноги и руки двигаются за счёт исходных кадров спрайт-листа.
+fn animate_rabbit(time: Res<Time>, mut query: Query<(&mut RabbitAnimation, &mut Sprite)>) {
+    for (mut animation, mut sprite) in &mut query {
+        animation.timer.tick(time.delta());
+        if animation.timer.just_finished()
+            && let Some(atlas) = sprite.texture_atlas.as_mut()
+        {
+            atlas.index = next_animation_frame(atlas.index, animation.frame_count);
+        }
     }
 }

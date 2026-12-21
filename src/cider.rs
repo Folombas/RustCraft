@@ -195,14 +195,14 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         .with_children(|root| {
             root.spawn((
                 text_bundle(
-                    "Яблоки: 0 | Сидр: 0".to_string(),
+                    "Яблоки: 0 | Морковь: 0 | Сидр: 0".to_string(),
                     text_font(&asset_server, 28.0),
                     Color::WHITE,
                 ),
                 HudText,
             ));
             root.spawn(text_bundle(
-                "B — книга рецептов | E — бочка".to_string(),
+                "I — инвентарь | B — рецепты | E — бочка".to_string(),
                 text_font(&asset_server, 20.0),
                 Color::srgb(0.9, 0.95, 1.0),
             ));
@@ -471,8 +471,8 @@ fn update_hud(
             String::new()
         };
         text.0 = format!(
-            "Яблоки: {} | Сидр: {}{}",
-            inventory.apples, inventory.cider, brewing_text
+            "Яблоки: {} | Морковь: {} | Сидр: {}{}",
+            inventory.apples, inventory.carrots, inventory.cider, brewing_text
         );
     }
 }
