@@ -76,12 +76,14 @@
         ├── camera.rs           # MainCamera, CameraRig, CameraPosition
         ├── layers.rs           # константы z-слоёв сцены
         ├── background.rs       # parallax и resize горизонта
-        ├── menu.rs             # GameState, MenuPlugin, UI и menu_input
+        ├── menu.rs             # GameState, стартовое меню, кнопки и справка
         ├── physics.rs          # PhysicsPlugins::default(), Gravity(-981)
-        ├── player.rs           # PlayerPlugin, ShapeCaster, движение и визуал
+        ├── player.rs           # зайка, atlas idle/run, ShapeCaster и движение
         ├── world.rs            # WorldPlugin, WorldObject, платформы и cleanup
-        ├── inventory.rs        # Inventory: яблоки и сидр
+        ├── inventory.rs        # Inventory: яблоки, морковь и сидр
         ├── orchard.rs          # AppleTree, RipeApple и сбор урожая
+        ├── farm.rs             # грядки, рост и повторный сбор моркови
+        ├── game_ui.rs          # инвентарь, рюкзак, карта и метка героя
         ├── cider.rs            # CiderStation, BrewingState, HUD и книга рецептов
         ├── shadows.rs          # ShadowTarget, ShadowBlob и update_shadows
         ├── sky.rs              # SkyPlugin, день/ночь, небесные объекты
@@ -97,7 +99,8 @@
 
 - Сейчас используется `Borderless fullscreen` на `MonitorSelection::Primary`, resizable window.
   Это известная проблема: стандартных системных кнопок закрытия нет; оконный режим отложен на вечер.
-- `GameState::MainMenu` по умолчанию и переход в `Playing` по Enter/Space.
+- `GameState::MainMenu` по умолчанию; кнопки мышью запуска, справки и выхода,
+  переход в `Playing` по Enter/Space, справка открывается клавишей H.
 - Мир и игрок спавнятся в `OnEnter(Playing)`; при `OnExit(Playing)` удаляются их иерархии.
 - Карта **120×60**, тайл 32×32, земля `y < 3`, боковые невидимые стены.
 - Default `WorldConfig`: seed `42`; spawn вычисляется как `ground_y() + 100`.
@@ -107,12 +110,16 @@
 - Визуал платформ — повторяющиеся child-sprites; collider остаётся одним на корневой entity.
 - `OrchardPlugin`: деревья на широких платформах и у spawn, пять спелых яблок на дерево.
   Яблоки — child-sprites платформы, собираются автоматически в радиусе 60 px.
-- `Inventory` — общий ресурс `apples` и `cider`; рецепт использует ровно 3 яблока.
+- `Inventory` — общий ресурс `apples`, `carrots` и `cider`; рецепт использует ровно 3 яблока.
+- `FarmPlugin`: три грядки по четыре растения, рост 12 секунд, автоматический сбор
+  спелой моркови в радиусе 70 px и последующее отрастание.
+- `GameUiPlugin`: `I` — инвентарь, `Tab` — рюкзак, `M` — карта с живой меткой героя,
+  `Esc` и мышь закрывают панели.
 - `CiderPlugin`: бочка у spawn, варка 6 секунд, HUD и книга рецептов с иллюстрациями,
   схемой, кнопками «Сварить сидр» и «Закрыть». `B` открывает книгу, `E` у бочки открывает её у станции.
-- Игрок: жёлтый Pac-Man-круг радиусом 16, `RigidBody::Dynamic`, `Collider::circle(16.0)`.
+- Игрок: зайка с CC0 atlas idle/run, `RigidBody::Dynamic`, `Collider::rectangle(42, 44)`.
 - Управление: стрелки влево/вправо, `ArrowUp`/`Space` для прыжка;
-  `B` — книга рецептов, `E` у бочки — взаимодействие со станцией, мышь — кнопки книги.
+  `B` — книга рецептов, `E` у бочки — взаимодействие со станцией, мышь — кнопки UI.
 - Grounded проверяется downward `ShapeCaster` и `ShapeHits`, а не `abs(velocity.y)`.
 - Есть coyote time `0.12s` и jump buffer `0.12s`.
 - Following camera: `CameraRig` с follow speed, look-ahead и vertical offset; clamp по world bounds.
@@ -309,6 +316,56 @@
 - На начало этой задачи `origin/main` был `220ee63`; push не выполнялся.
 - Следующие шаги: повторный рост яблок, сохранение инвентаря/рецептов, новые рецепты.
 - Оконный режим и выход из игры остаются отдельной отложенной задачей пользователя.
+
+---
+
+## 14. Handoff зайки, грядок и игровых панелей
+
+### Реализовано в текущем срезе
+
+- `player.rs`: Pac-Man заменён на зайку с CC0 sprite-листами `player/rabbit_idle.png`
+  (10 кадров 32×26) и `player/rabbit_run.png` (6 кадров 32×26). `TextureAtlasLayout`
+  и `RabbitAnimation` переключают кадры таймером; idle/run видимость зависит от
+  горизонтальной скорости. Исходные кадры смотрят влево, поэтому flip инвертирован.
+  Collider изменён на rectangle 42×44, cast shape — 40×42; coyote/jump buffer сохранены.
+- `farm.rs`: три грядки по четыре растения, CC0 морковь Kenney и оригинальная почва.
+  `CarrotPlant` хранит growth/ripe, растёт 12 секунд, собирается в радиусе 70 px
+  и отрастает заново. Урожай попадает в `Inventory.carrots`.
+- `inventory.rs`: добавлены морковь, `total_items` и `used_slots`; HUD показывает все три типа.
+- `game_ui.rs`: панели `I` — инвентарь, `Tab` — рюкзак, `M` — карта, `Esc` — закрыть.
+  Панели имеют кнопки закрытия; на карте `MapPlayerMarker` обновляется по GlobalTransform
+  героя и world bounds. `menu.rs` получил кнопки «Начать игру», «Управление»,
+  «Выйти из игры», портрет зайки и справку `H`.
+- Добавлены original UI icon/map/soil assets и licensed rabbit/carrot assets;
+  attribution находится в `assets/LICENSES.md`.
+- В `src/tests.rs` теперь 25 тестов, включая рост/повторный сбор моркови,
+  инвентарь, карту и зацикливание кадров анимации.
+
+### Проверки и известные ошибки
+
+- `cargo fmt`, `cargo check`, `cargo test` (25 passed) и
+  `cargo clippy --all-targets -- -D warnings` successful после добавления среза.
+- Первый runtime запустил panic `B0001` в `update_rabbit_pose`: два mutable Visibility
+  query не были disjoint. Исправлены взаимные `Without<RabbitIdle>` / `Without<RabbitRun>`.
+- Runtime после исправления успешно проверен: меню и справка `H`, вход в игру, анимированный
+  заяц, сбор яблок и моркови (`5` яблок и `8` моркови в проверочном проходе), панели
+  `I`/`Tab`/`M`, мышиная кнопка закрытия и живое обновление метки на карте.
+- Кнопка «Выйти из игры» в стартовом меню проверена мышью: процесс завершился с кодом `0`.
+  В логе после исправлений нет `B0001`, `B0004`, panic и ошибок загрузки ассетов;
+  остаются известные Vulkan/GLIBCXX и Outdated swap chain warnings.
+- Скриншоты проверки: `/tmp/rustcraft-menu-current.png`, `/tmp/rustcraft-help-current.png`,
+  `/tmp/rustcraft-game-start.png`, `/tmp/rustcraft-inventory.png`,
+  `/tmp/rustcraft-backpack.png`, `/tmp/rustcraft-map-moved.png`,
+  `/tmp/rustcraft-carrot-inventory-long.png`.
+- Оконный borderless fullscreen и in-game выход остаются отдельной отложенной задачей;
+  кнопка выхода добавлена только в стартовое меню.
+
+### Git
+
+- `20cca03 chore(assets): add rabbit farm and interface artwork` — локальный commit ассетов.
+- `a225072 feat(gameplay): add animated rabbit carrot farm and game panels` — игровой срез.
+- Этот documentation handoff сохраняется отдельным локальным commit.
+- Push не выполнялся; собственные runtime-процессы остановлены.
 
 ---
 
