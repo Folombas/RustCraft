@@ -11,7 +11,7 @@
 - **Mario** — платформинг, прыжки и уровни;
 - **Terraria** — тайловый мир, добыча, строительство и процедурная генерация.
 
-Развитие идёт итеративно, небольшими коммитами. Тесты являются основным способом проверки изменений вместо code review.
+Развитие идёт итеративно. Тесты являются основным способом проверки изменений вместо code review.
 
 ---
 
@@ -20,11 +20,11 @@
 - Имя: **sasha** (Alex Folombas).
 - ОС: **Linux Mint 22.3**, терминал bash.
 - Проект: `~/projects/Rust/RustCraft`.
-- GitHub: `git@github.com:Folombas/RustCraft.git`, ветка **`main**`.
-- Пользователь копирует готовые команды из ответа ИИ в терминал.
+- GitHub: `git@github.com:Folombas/RustCraft.git`, ветка **`main`**.
 - Отвечать по-русски, давать один рабочий путь без множества альтернатив.
 - Комментарии в коде писать по-русски, кратко.
 - После изменений объяснять результат и предупреждать о возможных ошибках.
+- Не коммитить и не пушить текущие изменения без отдельного указания пользователя.
 
 ---
 
@@ -59,16 +59,25 @@
     ├── Cargo.lock
     ├── .gitignore              # игнорируется /target
     ├── assets/
-    │   └── tiles.png           # placeholder 32×32
+    │   ├── tiles.png           # atlas 96×32, сейчас не используется tilemap
+    │   ├── tiles/              # отдельные 32×32 PNG для TilemapTexture::Vector
+    │   ├── background/         # far/near горы с снегом и дымкой
+    │   ├── sky/                # sun, moon и cloud PNG
+    │   ├── shadows/blob.png    # оригинальная мягкая эллиптическая тень
+    │   ├── LICENSES.md
+    │   └── licenses/
     └── src/
-        ├── main.rs             # App, DefaultPlugins, WindowPlugin, Camera2d
-        ├── config.rs           # WorldConfig, world_size, half_width, tile_center
+        ├── main.rs             # App, DefaultPlugins, AssetPlugin и плагины
+        ├── config.rs           # WorldConfig, world_size, ground_y, tile_center
+        ├── camera.rs           # MainCamera, CameraRig, CameraPosition
         ├── layers.rs           # константы z-слоёв сцены
+        ├── background.rs       # parallax и resize горизонта
         ├── menu.rs             # GameState, MenuPlugin, UI и menu_input
         ├── physics.rs          # PhysicsPlugins::default(), Gravity(-981)
         ├── player.rs           # PlayerPlugin, ShapeCaster, движение и визуал
         ├── world.rs            # WorldPlugin, WorldObject, уровень и cleanup
-        ├── sky.rs              # SkyPlugin, день/ночь, звёзды и облака
+        ├── shadows.rs          # ShadowTarget, ShadowBlob и update_shadows
+        ├── sky.rs              # SkyPlugin, день/ночь, небесные объекты
         └── tests.rs            # отдельные unit-тесты проекта (только для cfg(test))
 
 Основной архитектурный принцип: **отдельные Bevy-плагины и composition root в `main.rs`**.
@@ -82,17 +91,26 @@
 - Borderless fullscreen на `MonitorSelection::Primary`, resizable window.
 - `GameState::MainMenu` по умолчанию и переход в `Playing` по Enter/Space.
 - Мир и игрок спавнятся в `OnEnter(Playing)`; при `OnExit(Playing)` удаляются их иерархии.
-- Карта 40×25, тайл 32×32, земля `y < 3`, боковые невидимые стены.
+- Карта **120×60**, тайл 32×32, земля `y < 3`, боковые невидимые стены.
+- Default `WorldConfig`: seed `42`; spawn вычисляется как `ground_y() + 100`.
 - Шесть статических и семь движущихся платформ; moving platform — `RigidBody::Kinematic`.
-- `WorldConfig::default()` содержит seed `42`; генерация не зависит от системного времени.
+- Y платформ задан относительно `ground_y()`, поэтому изменение высоты карты не ломает уровень.
+- Визуал платформ — повторяющиеся child-sprites; collider остаётся одним на корневой entity.
 - Игрок: жёлтый Pac-Man-круг радиусом 16, `RigidBody::Dynamic`, `Collider::circle(16.0)`.
 - Управление: стрелки влево/вправо, `ArrowUp`/`Space` для прыжка.
 - Grounded проверяется downward `ShapeCaster` и `ShapeHits`, а не `abs(velocity.y)`.
 - Есть coyote time `0.12s` и jump buffer `0.12s`.
-- Солнце, луна, 50 звёзд, облака и 80-секундный цикл дня/ночи.
-- Звёзды и облака хранят нормализованные координаты и пересчитываются при resize.
-- Слои: `TILEMAP < STATIC_PLATFORM < MOVING_PLATFORM < PLAYER < NIGHT_OVERLAY < SKY`.
-- `assets/tiles.png` — placeholder; остальная графика создаётся procedural mesh/sprite/UI.
+- Following camera: `CameraRig` с follow speed, look-ahead и vertical offset; clamp по world bounds.
+- `CameraPosition` — ресурс текущей позиции камеры для экранно-привязанных небесных слоёв.
+- Parallax-горы: far factor `0.05`, near factor `0.15`; формула `base + camera * (1 - factor)`.
+- Горизонт гор пересчитывается при изменении высоты окна; края PNG сделаны бесшовными.
+- Цикл дня и ночи длится **1440 секунд** и начинается с fraction `0.15` (утро).
+- Солнце, луна, 50 звёзд и облака используют PNG; позиции компенсируют `CameraPosition`.
+- Ночной оверлей также остаётся покрывать экран при движении камеры и resize.
+- Мягкие blob-тени используют `assets/shadows/blob.png`; `SunLight` задаёт direction/intensity.
+- Слои: горы < tilemap < тени < платформы/игрок < ночной оверлей < небо < UI.
+- `TilemapTexture::Vector` использует три отдельных 32×32 PNG, потому что atlas feature не включена.
+- `assets/tiles.png` — atlas 96×32 для будущего использования, сейчас tilemap его не загружает.
 
 ---
 
@@ -108,9 +126,11 @@
 8. Для grounded нужен `use avian2d::math::RVec2;` — `RVec2` не экспортируется через `avian2d::prelude`.
 9. `ShapeCaster` автоматически требует `ShapeHits` и обновляется в fixed schedule Avian.
 10. При нескольких query с `&mut Transform` добавлять `Without<T>` для disjoint access. Иначе runtime падает с Bevy error `B0001`, даже если `cargo check` успешен.
-11. `MonitorSelection::Current` может не выбрать monitor при creation window на X11; в проекте используется `MonitorSelection::Primary`.
-12. При despawn родителя в Bevy 0.20 автоматически удаляются все потомки.
-13. Первый full build Bevy может занять много времени; это не ошибка.
+11. Родитель child-sprite должен иметь `Visibility`, `InheritedVisibility` и `ViewVisibility`; иначе появляются предупреждения `B0004`. У platform root они явно добавлены.
+12. `MonitorSelection::Current` может не выбрать monitor при creation window на X11; в проекте используется `MonitorSelection::Primary`.
+13. При despawn родителя в Bevy 0.20 автоматически удаляются все потомки.
+14. `AssetPlugin.file_path` в проекте использует `concat!(env!("CARGO_MANIFEST_DIR"), "/assets")`; не заменять на относительный путь без проверки запуска.
+15. Первый full build Bevy может занять много времени; это не ошибка.
 
 ---
 
@@ -121,26 +141,26 @@
 - Префиксы: `chore:`, `feat:`, `feat(player):`, `feat(world):`, `fix:`, `test:`, `docs:`.
 - `Cargo.lock` коммитится, как для бинарного проекта.
 - Не терять существующие незакоммиченные изменения; при необходимости сначала сохранить их baseline commit.
+- Текущий набор camera/background/assets/shadows изменений оставлен незакоммиченным до отдельного указания.
 
 ---
 
 ## 8. Известные ограничения
 
-- Камера статична; following camera ещё не реализована.
+- Тени стилизованные blob-тени, а не ray-traced/физически точные 3D-тени.
 - Добыча/установка блоков, инвентарь, звуки и сохранение мира ещё не реализованы.
 - `WorldObject` уже даёт общую точку для будущего редактирования, но серия platform entities ещё не сериализована.
-- `assets/tiles.png` — один placeholder тайл.
-- В runtime могут появляться предупреждения Vulkan об других ICD и `Outdated` swap chain; основное устройство NVIDIA работает, если приложение не падает.
+- Atlas feature tilemap не включена; для atlas нужно отдельно включить feature и проверить UV.
+- В runtime могут появляться предупреждения Vulkan об других ICD, `GLIBCXX_3.4.32` и `Outdated` swap chain; основное устройство NVIDIA работает, если приложение не падает.
 
 ---
 
 ## 9. План развития
 
-1. Камера за игроком с `MainCamera` и плавным following.
-2. Добыча/установка блоков через общий `WorldObject` и tilemap storage.
-3. Сохранение/загрузка world config, seed и состояния объектов.
-4. Процедурная генерация с `noise`.
-5. Звуки, инвентарь и дополнительные состояния игры.
+1. Добыча/установка блоков через общий `WorldObject` и tilemap storage.
+2. Сохранение/загрузка world config, seed и состояния объектов.
+3. Процедурная генерация с `noise`.
+4. Звуки, инвентарь и дополнительные состояния игры.
 
 ---
 
@@ -148,7 +168,7 @@
 
 - Сначала читать актуальный код и `git status`.
 - Не перезаписывать чужие незакоммиченные изменения.
-- Делать маленькие коммиты и запускать `cargo check`/`cargo test` после каждого шага.
+- Делать маленькие шаги и запускать `cargo check`/`cargo test` после каждого.
 - Для runtime-изменений ECS проверять не только компиляцию, но и запуск приложения.
 - Не предлагать устаревшие API Bevy и не переписывать проект без необходимости.
 - Если пользователь просит только анализ или только команды, не вносить изменения.
@@ -159,8 +179,10 @@
 
     cd ~/projects/Rust/RustCraft
     git status
+    cargo fmt --check
     cargo check
     cargo test
+    cargo clippy --all-targets -- -D warnings
     cargo run
 
 ---
