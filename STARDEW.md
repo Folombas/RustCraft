@@ -20,6 +20,10 @@
 | `progression.rs` | `Experience`, `ExperienceEvent`, `LevelUp`, бонусы и HUD | игрок, ферма, лошадь, достижения |
 | `achievements.rs` | `Achievements`, `AchievementId`, `AchievementUnlocked`, тосты | урожай, сезоны, уровни и лошадь |
 | `horse.rs` | `Horse`, `HorseState`, `Riding`, уход и верховая езда | player, movement, season, inventory, audio |
+| `biomes.rs` | `Biome`, `BiomeMap`, регионы, вода и tilemap | terrain, movement, farm, sky, fishing |
+| `swamp_enemies.rs` | `Enemy`, `Frog`, `Mermaid`, AI и снаряды | player, energy, progression, audio |
+| `vodyanoy_boss.rs` | `VodyanoyBoss`, `BossPhase`, арена и награда | swamp_enemies, inventory, achievements |
+| `fishing.rs` | реестры рыб/приманок, skill и мини-игра | biomes, season, inventory, progression, audio |
 
 Потоки данных:
 
@@ -29,6 +33,9 @@ Time → SeasonClock / WeatherClock → Season / Weather → Mover, farm.rs, sky
 Грядка + вода + сезон → growth_multiplier → Crop → CropHarvested → Inventory
 Ввод H → Horse::can_mount → Riding + ColliderDisabled → sync_rider
 События урожая/уровней/поездок → Achievements → AchievementUnlocked → тост + звук
+Позиция игрока → BiomeMap → Mover / farm / sky / фоновый звук
+Q → Enemy::health → EnemyDefeated → BossDefeated → награда и achievement
+Вода + G → FishingState → choose_fish → tick_reeling → FishCaught → Inventory + XP
 ```
 
 В Bevy 0.20 для очередей сообщений используются `Message`, `MessageReader` и
@@ -122,6 +129,23 @@ pub struct Horse {
 `Achievements` — resource с `HashSet<AchievementId>`; `AchievementUnlocked`,
 `HorseMounted`, `HorseDismounted`, `HorseFed` и `HorseDrank` являются `Message`.
 
+Новые региональные и боевые структуры:
+
+```rust
+pub enum Biome { Meadow, Forest, Swamp, Lake, Cave, Alpine, Snow }
+pub struct BiomeMap { pub regions: Vec<BiomeRegion>, pub current: Biome }
+pub struct FishSpecies { /* rarity, weight, difficulty и условия среды */ }
+pub struct Bait { /* consumable, bite_speed и favorite_species */ }
+pub enum FishingMinigameState { Idle, Casting, WaitingForBite, Reeling, Caught, Escaped }
+pub struct Enemy { pub kind: EnemyKind, pub health: u32, pub max_health: u32 /* ... */ }
+pub struct Frog { pub state: FrogState /* ... */ }
+pub struct Mermaid { pub state: MermaidState /* ... */ }
+pub struct VodyanoyBoss { pub phase: BossPhase /* ... */ }
+```
+
+`FishRegistry`, `BaitRegistry`, `FishingConfig`, `FishingSkill`, `EnemyRegistry`
+и `BossConfig` — ресурсы с балансом, а не константы внутри AI-систем.
+
 ### Планируемые структуры для следующих этапов
 
 ```rust
@@ -176,13 +200,26 @@ pub struct Dialogue {
   При посадке `Riding` отключает физику игрока; сезонные модификаторы действуют и на лошадь.
 - Сено собирается с травяных узлов и используется для кормления лошади. Спрайты
   лошади пока fallback-цветные; новые CC0 ассеты можно подставить в `spawn_horse`.
+- `BiomeMap` добавляет болото и озеро справа от фермы. Болото снижает скорость,
+  трение и рост культур; лес увеличивает урожай; биом меняет свет и фоновый звук.
+  Базовый региональный слой построен через `bevy_ecs_tilemap`.
+- В болоте есть лягушки и русалки с pure AI-состояниями, sensor-зонами агрессии
+  и водными снарядами. `Q` позволяет атаковать ближайшего врага.
+- Водяной имеет три фазы, призыв лягушек, волны, гейзеры и ускорение в ярости.
+  После победы снимается преграда, выдаётся легендарная приманка и достижение.
+- Рыбалка имеет 12 видов рыб, 6 приманок, 3 удочки, условия среды, навык и
+  mini-game с натяжением лески. `G` — заброс/удержание, `Z`/`X` — снасть/приманка.
+  Рыба и приманки добавляются в инвентарь, а поимка даёт опыт.
+- CC0-спрайты лягушки и рыбы скачаны с OpenGameArt; остальные элементы используют
+  fallback. Исходные URL и лицензия — в `assets/LICENSES.md`.
 
 ## 4. Тесты
 
-В `src/tests.rs` теперь **54 теста**: старые 47 сохранены, добавлены 7 новых.
+В `src/tests.rs` теперь **64 теста**: старые 54 сохранены, добавлены 10 новых.
 Тесты проверяют траты и восстановление энергии, штрафы, баффы, еду, сон и потерю ресурсов,
 смену сезонов и погоды, физику сезонов, стадии роста, воду, опору и инвентарь винограда,
-а также паузу, громкость, достижения, уровни, лошадь, hotbar и сено.
+а также паузу, громкость, достижения, уровни, лошадь, hotbar, сено, региональные
+биомы, AI врагов, фазы босса, условия рыбалки, вываживание, навык и новые предметы.
 Все новые механики имеют unit-тесты и проверены на граничных значениях.
 
 Команды проверки:
@@ -203,6 +240,8 @@ Runtime также проверен: игра запускается в `Playing
 
 - Базовые `energy.rs`, `season.rs`, `vertical_farm.rs` и `movement.rs`.
 - `pause_menu.rs`, `audio.rs`, `progression.rs`, `achievements.rs` и `horse.rs`.
+- `biomes.rs`, `swamp_enemies.rs`, `vodyanoy_boss.rs` и `fishing.rs` — базовый
+  вертикальный регион с врагами, боссом и рыбалкой.
 - Интеграция с движением, инструментами, едой, фермой, инвентарём, небом и UI.
 - Unit-тесты и документация.
 
@@ -213,8 +252,8 @@ Runtime также проверен: игра запускается в `Playing
 - Летняя засуха и солнечные ожоги; весенние упругие грибы/лианы.
 - Мотыга для новых грядок, лейка с расходом воды и энергии; размещение грядок на платформах,
   в горшках и на стенах.
-- Рыбалка с натяжением лески и `ShapeCaster` для воды; рудные блоки, лестницы,
-  факелы, кристаллы и редкие семена в `mining.rs`.
+- Продвинутая рыбалка: новые виды, снасти, анимации и баланс mini-game;
+  рудные блоки, лестницы, факелы, кристаллы и редкие семена в `mining.rs`.
 
 ### Полировка и социальный слой
 
