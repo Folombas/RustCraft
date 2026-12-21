@@ -1,7 +1,8 @@
 use bevy::prelude::*;
-use bevy::window::{MonitorSelection, WindowMode, WindowPlugin, PrimaryWindow};
+use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
+mod config;
 mod menu;
 mod physics;
 mod player;
@@ -20,6 +21,7 @@ fn main() {
             ..default()
         }))
         .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
+        .insert_resource(config::WorldConfig::default())
         .add_plugins(TilemapPlugin)
         .add_plugins(menu::MenuPlugin)
         .add_plugins(player::PlayerPlugin)

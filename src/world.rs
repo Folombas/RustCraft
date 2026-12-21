@@ -1,18 +1,16 @@
+use avian2d::prelude::*;
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
-use avian2d::prelude::*;
+
+use crate::config::WorldConfig;
 use crate::menu::GameState;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Playing), spawn_world)
-            .add_systems(
-                Update,
-                move_platforms.run_if(in_state(GameState::Playing)),
-            );
+            .add_systems(Update, move_platforms.run_if(in_state(GameState::Playing)));
     }
 }
 
@@ -39,7 +37,7 @@ impl SimpleRng {
     }
 
     fn range(&mut self, min: f32, max: f32) -> f32 {
-        let t = ((self.next_u64() >> 33) as f32) / (u32::MAX as f32);
+        let t = ((self.next_u64() >> 32) as f32) / (u32::MAX as f32);
         min + t * (max - min)
     }
 }
@@ -49,30 +47,32 @@ fn spawn_world(
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    config: Res<WorldConfig>,
 ) {
-    spawn_tilemap(&mut commands, &asset_server);
-    spawn_walls(&mut commands);
-    spawn_platforms(&mut commands, &mut meshes, &mut materials);
+    spawn_tilemap(&mut commands, &asset_server, &config);
+    spawn_walls(&mut commands, &config);
+    spawn_platforms(&mut commands, &mut meshes, &mut materials, &config);
 }
 
-fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
+fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer, config: &WorldConfig) {
     let texture_handle = asset_server.load("tiles.png");
-    // Увеличиваем карту, чтобы заполнить экран
-    let map_size = TilemapSize { x: 40, y: 25 };
+    let map_size = TilemapSize {
+        x: config.map_width,
+        y: config.map_height,
+    };
     let tilemap_entity = commands.spawn_empty().id();
     let mut tile_storage = TileStorage::empty(map_size);
-    let tile_size = 32.0_f32;
+    let tile_size = config.tile_size;
 
     for x in 0..map_size.x {
         for y in 0..map_size.y {
-            let is_solid = y < 3;
+            let is_solid = y < config.ground_rows;
             if !is_solid {
                 continue;
             }
 
             let tile_pos = TilePos { x, y };
-            let world_x = (x as f32 - (map_size.x as f32 - 1.0) / 2.0) * tile_size;
-            let world_y = (y as f32 - (map_size.y as f32 - 1.0) / 2.0) * tile_size;
+            let world_position = config.tile_center(x, y);
 
             let tile_entity = commands
                 .spawn((
@@ -82,7 +82,7 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
                         texture_index: TileTextureIndex(0),
                         ..Default::default()
                     },
-                    Transform::from_xyz(world_x, world_y, 0.4),
+                    Transform::from_xyz(world_position.x, world_position.y, 0.4),
                     RigidBody::Static,
                     Collider::rectangle(tile_size, tile_size),
                 ))
@@ -92,7 +92,10 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
         }
     }
 
-    let tilemap_tile_size = TilemapTileSize { x: tile_size, y: tile_size };
+    let tilemap_tile_size = TilemapTileSize {
+        x: tile_size,
+        y: tile_size,
+    };
     let grid_size = tilemap_tile_size.into();
 
     commands.entity(tilemap_entity).insert(TilemapBundle {
@@ -107,11 +110,10 @@ fn spawn_tilemap(commands: &mut Commands, asset_server: &AssetServer) {
     });
 }
 
-fn spawn_walls(commands: &mut Commands) {
-    // Ширина карты: 40 * 32 = 1280, половина = 640
-    let half_width = 640.0;
-    let wall_thickness = 32.0;
-    let wall_height = 2000.0;
+fn spawn_walls(commands: &mut Commands, config: &WorldConfig) {
+    let half_width = config.half_width();
+    let wall_thickness = config.wall_thickness;
+    let wall_height = config.wall_height;
 
     // Левая стена
     commands.spawn((
@@ -132,12 +134,9 @@ fn spawn_platforms(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
+    config: &WorldConfig,
 ) {
-    let seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(42);
-    let mut rng = SimpleRng::new(seed);
+    let mut rng = SimpleRng::new(config.seed);
 
     // Статические платформы (координаты в пределах новой карты)
     let static_platforms = [

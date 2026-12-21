@@ -1,6 +1,7 @@
-use bevy::prelude::*;
-use avian2d::prelude::*;
+use crate::config::WorldConfig;
 use crate::menu::GameState;
+use avian2d::prelude::*;
+use bevy::prelude::*;
 
 pub struct PlayerPlugin;
 
@@ -9,8 +10,7 @@ impl Plugin for PlayerPlugin {
         app.add_systems(OnEnter(GameState::Playing), spawn_player)
             .add_systems(
                 Update,
-                (player_movement, animate_pacman, flip_visual)
-                    .run_if(in_state(GameState::Playing)),
+                (player_movement, animate_pacman, flip_visual).run_if(in_state(GameState::Playing)),
             );
     }
 }
@@ -34,6 +34,7 @@ fn spawn_player(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    config: Res<WorldConfig>,
 ) {
     let yellow = materials.add(Color::srgb(1.0, 0.85, 0.0));
     let dark = materials.add(Color::srgb(0.08, 0.09, 0.14));
@@ -59,7 +60,7 @@ fn spawn_player(
             RigidBody::Dynamic,
             Collider::circle(16.0),
             LockedAxes::ROTATION_LOCKED,
-            Transform::from_xyz(0.0, 180.0, 1.0),
+            Transform::from_xyz(config.player_spawn.x, config.player_spawn.y, 1.0),
         ))
         .with_children(|parent| {
             // Визуальная обёртка: её scale.x отвечает за направление взгляда
@@ -135,10 +136,7 @@ fn player_movement(
 }
 
 /// Разворачиваем визуал Pac-Man по направлению движения
-fn flip_visual(
-    query: Query<&Player>,
-    mut visual_query: Query<&mut Transform, With<PlayerVisual>>,
-) {
+fn flip_visual(query: Query<&Player>, mut visual_query: Query<&mut Transform, With<PlayerVisual>>) {
     for player in &query {
         for mut transform in &mut visual_query {
             transform.scale.x = if player.facing >= 0.0 { 1.0 } else { -1.0 };
