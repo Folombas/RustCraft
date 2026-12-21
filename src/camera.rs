@@ -2,7 +2,6 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::config::WorldConfig;
-use crate::menu::GameState;
 use crate::player::Player;
 
 pub struct CameraPlugin;
@@ -14,7 +13,7 @@ impl Plugin for CameraPlugin {
             .add_systems(Startup, spawn_camera)
             .add_systems(
                 PostUpdate,
-                follow_camera.run_if(in_state(GameState::Playing)),
+                follow_camera.run_if(crate::menu::gameplay_active),
             )
             .add_systems(PostUpdate, sync_camera_position.after(follow_camera));
     }

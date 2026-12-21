@@ -1,10 +1,12 @@
 use bevy::prelude::*;
 
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
 use crate::config::WorldConfig;
 use crate::inventory::Inventory;
 use crate::layers;
-use crate::menu::GameState;
+use crate::movement::Riding;
 use crate::player::Player;
+use crate::progression::ExperienceEvent;
 use crate::season::{Season, Weather};
 use crate::terrain;
 use crate::vertical_farm::{self, CropHarvested, CropKind, PlotSupport, WaterLevel};
@@ -18,7 +20,7 @@ pub struct FarmPlugin;
 
 impl Plugin for FarmPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, update_farm.run_if(in_state(GameState::Playing)));
+        app.add_systems(Update, update_farm.run_if(crate::menu::gameplay_active));
     }
 }
 
@@ -144,10 +146,11 @@ pub fn spawn_farm(
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)] // Query включает визуал, опору и состояние культуры.
 fn update_farm(
+    mut commands: Commands,
     time: Res<Time>,
     season: Res<Season>,
     weather: Res<Weather>,
-    player_query: Query<&GlobalTransform, (With<Player>, Without<CarrotPlant>)>,
+    player_query: Query<(&GlobalTransform, Has<Riding>), (With<Player>, Without<CarrotPlant>)>,
     mut plant_query: Query<
         (
             Entity,
@@ -162,11 +165,17 @@ fn update_farm(
     plot_query: Query<(&PlotSupport, &WaterLevel)>,
     mut inventory: ResMut<Inventory>,
     mut harvested: MessageWriter<CropHarvested>,
+    mut xp_events: MessageWriter<ExperienceEvent>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
 ) {
-    let player_position = player_query
-        .single()
-        .ok()
-        .map(|transform| transform.translation().truncate());
+    let player_position = player_query.single().ok().and_then(|(transform, riding)| {
+        if riding {
+            None
+        } else {
+            Some(transform.translation().truncate())
+        }
+    });
 
     for (entity, mut plant, transform, mut sprite, mut local_transform, child_of) in
         &mut plant_query
@@ -194,6 +203,10 @@ fn update_farm(
                 CropKind::Grape => inventory.collect_grapes(),
             }
             harvested.write(CropHarvested { entity, kind });
+            xp_events.write(ExperienceEvent {
+                amount: if kind == CropKind::Grape { 6 } else { 4 },
+            });
+            play_game_sound(&mut commands, &audio, &settings, GameSound::Pickup);
         }
     }
 }

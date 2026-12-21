@@ -34,7 +34,7 @@ impl Plugin for CiderPlugin {
                     update_book_status,
                 )
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }

@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
 use crate::inventory::Inventory;
-use crate::menu::GameState;
 use crate::movement::Mover;
 
 pub struct EnergyPlugin;
@@ -18,7 +18,7 @@ impl Plugin for EnergyPlugin {
                     apply_energy_penalties,
                 )
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -275,16 +275,23 @@ fn handle_food_input(
 }
 
 fn handle_energy_events(
+    mut commands: Commands,
     mut events: MessageReader<EnergyEvent>,
     config: Res<EnergyConfig>,
     mut inventory: ResMut<Inventory>,
     mut energy_query: Query<&mut Energy>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
 ) {
     let Ok(mut energy) = energy_query.single_mut() else {
         return;
     };
     for event in events.read() {
-        apply_energy_event(&mut energy, &mut inventory, &config, *event);
+        let event = *event;
+        let applied = apply_energy_event(&mut energy, &mut inventory, &config, event);
+        if applied && matches!(event, EnergyEvent::Eat(_)) {
+            play_game_sound(&mut commands, &audio, &settings, GameSound::Eat);
+        }
     }
 }
 

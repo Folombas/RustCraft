@@ -4,11 +4,26 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{ActivateOnPress, Button};
 
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
+
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GameState {
     #[default]
     MainMenu,
     Playing,
+}
+
+/// Состояние паузы существует отдельно от стартового меню.
+#[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AppState {
+    #[default]
+    Playing,
+    Paused,
+}
+
+/// Игровые системы работают только вне стартового меню и паузы.
+pub fn gameplay_active(game: Res<State<GameState>>, app: Res<State<AppState>>) -> bool {
+    game.get() == &GameState::Playing && app.get() == &AppState::Playing
 }
 
 pub struct MenuPlugin;
@@ -202,7 +217,7 @@ fn spawn_help(commands: &mut Commands, asset_server: &AssetServer) {
                         Color::srgb(1.0, 0.82, 0.35),
                     ));
                     panel.spawn(text_bundle(
-                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nF рядом с зайкой — кормление\nC — крафт инструментов\nЛКМ — рубка и добыча\nEsc — закрыть окно".to_string(),
+                        "← / → — идти\n↑ / Space — прыгнуть\nI — инвентарь\nTab — рюкзак\nM — карта мира\nB — книга рецептов\nE у бочки — варка сидра\nF рядом с зайкой — кормление\nE рядом с лошадью — уход и кормление\nH рядом с лошадью — езда верхом\nC — крафт инструментов\nЛКМ — рубка и добыча\nEsc — пауза".to_string(),
                         text_font(asset_server, 25.0),
                         Color::WHITE,
                     ));
@@ -269,7 +284,7 @@ fn menu_input(
     }
 }
 
-#[allow(clippy::type_complexity)] // Кнопки меню используют новый API Pressed Bevy 0.20.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // Кнопки меню используют Pressed API Bevy 0.20.
 fn menu_button_interaction(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -281,11 +296,14 @@ fn menu_button_interaction(
     mut next_state: ResMut<NextState<GameState>>,
     help_roots: Query<Entity, With<MenuHelpRoot>>,
     mut app_exit: MessageWriter<AppExit>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
 ) {
     for (action, pressed) in &mut interaction_query {
         if !pressed {
             continue;
         }
+        play_game_sound(&mut commands, &audio, &settings, GameSound::Ui);
         match action {
             MenuButtonAction::Start => next_state.set(GameState::Playing),
             MenuButtonAction::Help => {

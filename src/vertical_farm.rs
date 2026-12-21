@@ -1,6 +1,5 @@
 use bevy::prelude::*;
 
-use crate::menu::GameState;
 use crate::season::{Season, Weather};
 
 pub struct VerticalFarmPlugin;
@@ -8,7 +7,7 @@ pub struct VerticalFarmPlugin;
 impl Plugin for VerticalFarmPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<CropHarvested>()
-            .add_systems(Update, update_moisture.run_if(in_state(GameState::Playing)));
+            .add_systems(Update, update_moisture.run_if(crate::menu::gameplay_active));
     }
 }
 

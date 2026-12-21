@@ -36,7 +36,7 @@ impl Plugin for PetPlugin {
                     update_pet_hud,
                 )
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }

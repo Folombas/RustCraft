@@ -1,5 +1,11 @@
 use bevy::prelude::*;
 
+/// Игрок верхом: физика игрока отключена, позиция синхронизируется с лошадью.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Riding {
+    pub horse: Entity,
+}
+
 /// Модификаторы движения игрока. Каждый источник хранит свой множитель,
 /// поэтому энергия, сезон и еда не перезаписывают друг друга.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -10,6 +16,7 @@ pub struct Mover {
     pub season_jump_multiplier: f32,
     pub buff_speed_multiplier: f32,
     pub buff_jump_multiplier: f32,
+    pub progression_speed_multiplier: f32,
     pub traction: f32,
 }
 
@@ -22,6 +29,7 @@ impl Default for Mover {
             season_jump_multiplier: 1.0,
             buff_speed_multiplier: 1.0,
             buff_jump_multiplier: 1.0,
+            progression_speed_multiplier: 1.0,
             traction: 20.0,
         }
     }
@@ -33,6 +41,7 @@ impl Mover {
             * self.energy_speed_multiplier
             * self.season_speed_multiplier
             * self.buff_speed_multiplier
+            * self.progression_speed_multiplier
     }
 
     pub fn effective_jump_force(&self, base_jump_force: f32) -> f32 {

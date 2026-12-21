@@ -1,9 +1,11 @@
 use crate::animation::SpriteAnimation;
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
 use crate::config::WorldConfig;
 use crate::energy::{Buff, Energy, EnergyConfig};
 use crate::layers;
 use crate::menu::GameState;
-use crate::movement::Mover;
+use crate::movement::{Mover, Riding};
+use crate::progression::Experience;
 use crate::season::Season;
 use crate::shadows::{ShadowTarget, spawn_shadow};
 use avian2d::math::RVec2;
@@ -20,7 +22,7 @@ impl Plugin for PlayerPlugin {
                 Update,
                 (player_movement, flip_visual, update_human_pose)
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -35,15 +37,15 @@ pub struct Player {
 /// Маркер реального контакта с опорой, полученного через ShapeCaster.
 #[derive(Component)]
 #[component(storage = "SparseSet")]
-struct Grounded;
+pub(crate) struct Grounded;
 
 /// Время, в течение которого можно прыгнуть после схода с платформы.
 #[derive(Component)]
-struct CoyoteTime(f32);
+pub(crate) struct CoyoteTime(pub f32);
 
 /// Буфер нажатия прыжка для обработки ввода незадолго до приземления.
 #[derive(Component)]
-struct JumpBuffer(f32);
+pub(crate) struct JumpBuffer(pub f32);
 
 const COYOTE_DURATION: f32 = 0.12;
 const JUMP_BUFFER_DURATION: f32 = 0.12;
@@ -127,6 +129,7 @@ fn spawn_player(
             InheritedVisibility::default(),
             ViewVisibility::default(),
         ))
+        .insert(Experience::default())
         .with_children(|parent| {
             parent
                 .spawn((
@@ -199,13 +202,15 @@ pub(crate) fn has_ground_contact(hits: &ShapeHits) -> bool {
     hits.iter().any(|hit| hit.normal2.y < GROUND_NORMAL_LIMIT)
 }
 
-#[allow(clippy::type_complexity)] // Query намеренно включает все компоненты состояния игрока.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // Query включает состояние игрока.
 fn player_movement(
     mut commands: Commands,
     time: Res<Time>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
     energy_config: Res<EnergyConfig>,
     season: Res<Season>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
     mut query: Query<(
         Entity,
         &mut Player,
@@ -216,6 +221,7 @@ fn player_movement(
         &mut JumpBuffer,
         Option<&Mover>,
         Option<&mut Energy>,
+        Option<&Riding>,
     )>,
 ) {
     let delta = time.delta_secs();
@@ -230,8 +236,12 @@ fn player_movement(
         mut jump_buffer,
         mover,
         mut energy,
+        riding,
     ) in &mut query
     {
+        if riding.is_some() {
+            continue;
+        }
         let mover = mover.copied().unwrap_or_default();
         let exhausted = energy.as_ref().is_some_and(|energy| energy.is_depleted());
         let mut direction = 0.0;
@@ -269,6 +279,7 @@ fn player_movement(
         if is_grounded && velocity.y <= 0.0 {
             if !was_grounded {
                 commands.entity(entity).insert(Grounded);
+                play_game_sound(&mut commands, &audio, &settings, GameSound::Land);
             }
             coyote.0 = COYOTE_DURATION;
         } else {
@@ -294,6 +305,7 @@ fn player_movement(
             jump_buffer.0 = 0.0;
             if can_jump {
                 velocity.y = mover.effective_jump_force(player.jump_force);
+                play_game_sound(&mut commands, &audio, &settings, GameSound::Jump);
                 coyote.0 = 0.0;
                 if was_grounded {
                     commands.entity(entity).remove::<Grounded>();

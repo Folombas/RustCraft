@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::menu::GameState;
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
 use crate::movement::Mover;
 
 pub struct SeasonPlugin;
@@ -17,7 +17,7 @@ impl Plugin for SeasonPlugin {
                 Update,
                 (advance_seasons, advance_weather, apply_season_physics)
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -223,14 +223,18 @@ pub struct WeatherChanged {
 }
 
 fn advance_seasons(
+    mut commands: Commands,
     time: Res<Time>,
     mut clock: ResMut<SeasonClock>,
     mut season: ResMut<Season>,
     mut changed: MessageWriter<SeasonChanged>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
 ) {
     let from = *season;
     if advance_season_clock(&mut clock, &mut season, time.delta_secs()) {
         changed.write(SeasonChanged { from, to: *season });
+        play_game_sound(&mut commands, &audio, &settings, GameSound::Season);
     }
 }
 

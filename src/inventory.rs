@@ -1,10 +1,154 @@
 use bevy::prelude::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
     Hands,
     Axe,
     Pickaxe,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemKind {
+    Tool(Tool),
+    Sticks,
+    Wood,
+    Stone,
+    Apple,
+    Carrot,
+    Grapes,
+    Cider,
+    Hay,
+}
+
+impl ItemKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Tool(Tool::Hands) => "Руки",
+            Self::Tool(Tool::Axe) => "Топор",
+            Self::Tool(Tool::Pickaxe) => "Кирка",
+            Self::Sticks => "Палки",
+            Self::Wood => "Древесина",
+            Self::Stone => "Камень",
+            Self::Apple => "Яблоко",
+            Self::Carrot => "Морковь",
+            Self::Grapes => "Виноград",
+            Self::Cider => "Сидр",
+            Self::Hay => "Сено",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Tool(Tool::Hands) => "Базовое взаимодействие с миром",
+            Self::Tool(Tool::Axe) => "Рубка деревьев",
+            Self::Tool(Tool::Pickaxe) => "Добыча камней и руды",
+            Self::Sticks => "Материал для крафта инструментов",
+            Self::Wood => "Ресурс для крафта и строительства",
+            Self::Stone => "Ресурс для инструментов",
+            Self::Apple => "Еда и ингредиент сидра",
+            Self::Carrot => "Еда, корм для питомца и лошади",
+            Self::Grapes => "Урожай вертикальной фермы",
+            Self::Cider => "Напиток с восстановлением энергии",
+            Self::Hay => "Корм для лошади",
+        }
+    }
+
+    pub fn count(self, inventory: &Inventory) -> u32 {
+        match self {
+            Self::Tool(Tool::Hands) => 1,
+            Self::Tool(Tool::Axe) => u32::from(inventory.has_axe),
+            Self::Tool(Tool::Pickaxe) => u32::from(inventory.has_pickaxe),
+            Self::Sticks => inventory.sticks,
+            Self::Wood => inventory.wood,
+            Self::Stone => inventory.stone,
+            Self::Apple => inventory.apples,
+            Self::Carrot => inventory.carrots,
+            Self::Grapes => inventory.grapes,
+            Self::Cider => inventory.cider,
+            Self::Hay => inventory.hay,
+        }
+    }
+
+    pub fn tooltip(self, inventory: &Inventory) -> String {
+        format!(
+            "{}\nКоличество: {}\n{}",
+            self.name(),
+            self.count(inventory),
+            self.description()
+        )
+    }
+
+    fn type_rank(self) -> u8 {
+        match self {
+            Self::Tool(_) => 0,
+            Self::Sticks | Self::Wood | Self::Stone => 1,
+            Self::Apple | Self::Carrot | Self::Grapes | Self::Cider => 2,
+            Self::Hay => 3,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SortMode {
+    #[default]
+    Type,
+    Count,
+    Alpha,
+}
+
+impl SortMode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Type => Self::Count,
+            Self::Count => Self::Alpha,
+            Self::Alpha => Self::Type,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Type => "по типу",
+            Self::Count => "по количеству",
+            Self::Alpha => "по алфавиту",
+        }
+    }
+}
+
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hotbar {
+    pub slots: [Option<ItemKind>; 9],
+    pub active: usize,
+}
+
+impl Default for Hotbar {
+    fn default() -> Self {
+        Self {
+            slots: [
+                Some(ItemKind::Tool(Tool::Hands)),
+                Some(ItemKind::Tool(Tool::Axe)),
+                Some(ItemKind::Tool(Tool::Pickaxe)),
+                Some(ItemKind::Apple),
+                Some(ItemKind::Carrot),
+                Some(ItemKind::Cider),
+                Some(ItemKind::Hay),
+                Some(ItemKind::Wood),
+                Some(ItemKind::Stone),
+            ],
+            active: 0,
+        }
+    }
+}
+
+impl Hotbar {
+    pub fn select(&mut self, index: usize) {
+        if index < self.slots.len() {
+            self.active = index;
+        }
+    }
+
+    pub fn active_item(&self) -> Option<ItemKind> {
+        self.slots.get(self.active).copied().flatten()
+    }
 }
 
 /// Предметы игрока. Ресурс общий для сада, крафта, hotbar и интерфейсов.
@@ -13,12 +157,14 @@ pub struct Inventory {
     pub apples: u32,
     pub carrots: u32,
     pub grapes: u32,
+    pub hay: u32,
     pub cider: u32,
     pub wood: u32,
     pub stone: u32,
     pub sticks: u32,
     pub has_axe: bool,
     pub has_pickaxe: bool,
+    pub sort_mode: SortMode,
 }
 
 impl Inventory {
@@ -38,6 +184,18 @@ impl Inventory {
 
     pub fn collect_grapes(&mut self) {
         self.grapes = self.grapes.saturating_add(1);
+    }
+
+    pub fn collect_hay(&mut self) {
+        self.hay = self.hay.saturating_add(1);
+    }
+
+    pub fn consume_hay(&mut self) -> bool {
+        if self.hay == 0 {
+            return false;
+        }
+        self.hay -= 1;
+        true
     }
 
     pub fn collect_wood(&mut self, amount: u32) {
@@ -91,12 +249,57 @@ impl Inventory {
         true
     }
 
+    pub fn items(&self) -> Vec<ItemKind> {
+        let mut items = vec![ItemKind::Tool(Tool::Hands)];
+        if self.has_axe {
+            items.push(ItemKind::Tool(Tool::Axe));
+        }
+        if self.has_pickaxe {
+            items.push(ItemKind::Tool(Tool::Pickaxe));
+        }
+        for (kind, count) in [
+            (ItemKind::Sticks, self.sticks),
+            (ItemKind::Wood, self.wood),
+            (ItemKind::Stone, self.stone),
+            (ItemKind::Apple, self.apples),
+            (ItemKind::Carrot, self.carrots),
+            (ItemKind::Grapes, self.grapes),
+            (ItemKind::Cider, self.cider),
+            (ItemKind::Hay, self.hay),
+        ] {
+            if count > 0 {
+                items.push(kind);
+            }
+        }
+        items
+    }
+
+    pub fn sort_next(&mut self) {
+        self.sort_mode = self.sort_mode.next();
+    }
+
+    pub fn sorted_items(&self) -> Vec<ItemKind> {
+        let mut items = self.items();
+        match self.sort_mode {
+            SortMode::Type => items.sort_by_key(|item| item.type_rank()),
+            SortMode::Count => items.sort_by(|left, right| {
+                right
+                    .count(self)
+                    .cmp(&left.count(self))
+                    .then_with(|| left.name().cmp(right.name()))
+            }),
+            SortMode::Alpha => items.sort_by(|left, right| left.name().cmp(right.name())),
+        }
+        items
+    }
+
     /// Общее число предметов показывает, насколько заполнен рюкзак.
     pub fn total_items(&self) -> u32 {
         self.apples
             .saturating_add(self.carrots)
             .saturating_add(self.grapes)
             .saturating_add(self.cider)
+            .saturating_add(self.hay)
             .saturating_add(self.wood)
             .saturating_add(self.stone)
             .saturating_add(self.sticks)
@@ -109,6 +312,7 @@ impl Inventory {
             self.carrots > 0,
             self.grapes > 0,
             self.cider > 0,
+            self.hay > 0,
             self.wood > 0,
             self.stone > 0,
             self.sticks > 0,

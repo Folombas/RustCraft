@@ -3,8 +3,8 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{ActivateOnPress, Button};
 
-use crate::audio::{Sound, SoundEffects, play_sound};
-use crate::inventory::{Inventory, Tool};
+use crate::audio::{AudioSettings, Sound, SoundEffects, play_sound};
+use crate::inventory::{Hotbar, Inventory, ItemKind, Tool};
 use crate::menu::GameState;
 
 pub struct ToolPlugin;
@@ -12,6 +12,7 @@ pub struct ToolPlugin;
 impl Plugin for ToolPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ToolState>()
+            .init_resource::<Hotbar>()
             .init_resource::<CraftingState>()
             .add_systems(OnEnter(GameState::Playing), reset_tools)
             .add_systems(OnEnter(GameState::Playing), spawn_hotbar)
@@ -20,15 +21,17 @@ impl Plugin for ToolPlugin {
                 Update,
                 (
                     tool_input,
+                    hotbar_click,
                     crafting_input,
                     craft_button_interaction,
                     close_crafting_button_interaction,
                     update_hotbar_selection,
                     update_hotbar_text,
+                    update_tooltips,
                     update_crafting_text,
                 )
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -79,19 +82,16 @@ struct CloseCraftingButton;
 #[derive(Component)]
 struct CraftingStatus;
 
-#[derive(Debug, Clone, Copy)]
-enum HotbarKind {
-    Tool(Tool),
-    Sticks,
-    Wood,
-    Stone,
-}
+type HotbarKind = ItemKind;
 
 #[derive(Component)]
 struct HotbarSlot(HotbarKind);
 
 #[derive(Component)]
 struct HotbarText(HotbarKind);
+
+#[derive(Component)]
+struct HotbarTooltip(HotbarKind);
 
 #[derive(Component)]
 struct CraftButton(CraftRecipe);
@@ -142,7 +142,10 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
         HotbarKind::Tool(Tool::Hands),
         HotbarKind::Tool(Tool::Axe),
         HotbarKind::Tool(Tool::Pickaxe),
-        HotbarKind::Sticks,
+        HotbarKind::Apple,
+        HotbarKind::Carrot,
+        HotbarKind::Cider,
+        HotbarKind::Hay,
         HotbarKind::Wood,
         HotbarKind::Stone,
     ];
@@ -167,6 +170,9 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 .with_children(|row| {
                     for (index, kind) in kinds.into_iter().enumerate() {
                         row.spawn((
+                            Button,
+                            ActivateOnPress,
+                            Hovered::default(),
                             HotbarSlot(kind),
                             Node {
                                 width: Val::Px(66.0),
@@ -186,6 +192,11 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 HotbarKind::Tool(Tool::Pickaxe) => {
                                     (Some("tools/pickaxe.png"), "Кирка")
                                 }
+                                HotbarKind::Apple => (Some("orchard/apple.png"), "Яблоко"),
+                                HotbarKind::Carrot => (Some("farm/carrot.png"), "Морковь"),
+                                HotbarKind::Grapes => (Some("farm/grape.png"), "Виноград"),
+                                HotbarKind::Cider => (Some("cider/cider_bottle.png"), "Сидр"),
+                                HotbarKind::Hay => (None, "Сено"),
                                 HotbarKind::Sticks => (Some("resources/stick.png"), "Палки"),
                                 HotbarKind::Wood => (Some("resources/log.png"), "Дерево"),
                                 HotbarKind::Stone => (Some("resources/rock_small.png"), "Камень"),
@@ -194,7 +205,7 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 slot.spawn(image_bundle(asset_server.load(path), 38.0, 38.0));
                             } else {
                                 slot.spawn(text_bundle(
-                                    "Руки".to_string(),
+                                    label.to_string(),
                                     text_font(&asset_server, 16.0),
                                     Color::WHITE,
                                 ));
@@ -212,6 +223,17 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                                     Color::srgb(0.75, 0.80, 0.85),
                                 ));
                             }
+                            slot.spawn((
+                                Text::new(String::new()),
+                                text_font(&asset_server, 14.0),
+                                TextColor(Color::srgb(1.0, 0.90, 0.55)),
+                                HotbarTooltip(kind),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    bottom: Val::Px(84.0),
+                                    ..default()
+                                },
+                            ));
                         });
                     }
                 });
@@ -220,23 +242,77 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 fn tool_input(
     keyboard: Res<ButtonInput<KeyCode>>,
-    inventory: Res<Inventory>,
+    mut inventory: ResMut<Inventory>,
     mut tools: ResMut<ToolState>,
+    mut hotbar: ResMut<Hotbar>,
     mut crafting: ResMut<CraftingState>,
 ) {
-    if keyboard.just_pressed(KeyCode::Digit1) {
-        tools.selected = Tool::Hands;
-    } else if keyboard.just_pressed(KeyCode::Digit2) {
-        if inventory.has_axe {
-            tools.selected = Tool::Axe;
-        } else {
-            crafting.message = "Сначала изготовьте топор в меню C.".to_string();
+    let digits = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
+    ];
+    for (index, digit) in digits.into_iter().enumerate() {
+        if !keyboard.just_pressed(digit) {
+            continue;
         }
-    } else if keyboard.just_pressed(KeyCode::Digit3) {
-        if inventory.has_pickaxe {
-            tools.selected = Tool::Pickaxe;
+        hotbar.select(index);
+        let Some(ItemKind::Tool(tool)) = hotbar.slots[index] else {
+            continue;
+        };
+        let owned = match tool {
+            Tool::Hands => true,
+            Tool::Axe => inventory.has_axe,
+            Tool::Pickaxe => inventory.has_pickaxe,
+        };
+        if owned {
+            tools.selected = tool;
         } else {
-            crafting.message = "Сначала изготовьте кирку в меню C.".to_string();
+            crafting.message = format!("Сначала изготовьте {} в меню C.", tool_name(tool));
+        }
+    }
+    if keyboard.just_pressed(KeyCode::KeyO) {
+        inventory.sort_next();
+    }
+}
+
+fn tool_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Hands => "руки",
+        Tool::Axe => "топор",
+        Tool::Pickaxe => "кирку",
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn hotbar_click(
+    mut interaction_query: Query<(&HotbarSlot, Has<Pressed>), (With<Button>, Changed<Pressed>)>,
+    mut hotbar: ResMut<Hotbar>,
+    mut tools: ResMut<ToolState>,
+    inventory: Res<Inventory>,
+) {
+    for (slot, pressed) in &mut interaction_query {
+        if !pressed {
+            continue;
+        }
+        if let Some(index) = hotbar.slots.iter().position(|item| *item == Some(slot.0)) {
+            hotbar.select(index);
+        }
+        if let ItemKind::Tool(tool) = slot.0 {
+            let owned = match tool {
+                Tool::Hands => true,
+                Tool::Axe => inventory.has_axe,
+                Tool::Pickaxe => inventory.has_pickaxe,
+            };
+            if owned {
+                tools.selected = tool;
+            }
         }
     }
 }
@@ -415,6 +491,7 @@ fn crafting_input(
 fn craft_button_interaction(
     mut commands: Commands,
     sounds: Res<SoundEffects>,
+    settings: Res<AudioSettings>,
     mut interaction_query: Query<(&CraftButton, Has<Pressed>), (With<Button>, Changed<Pressed>)>,
     mut inventory: ResMut<Inventory>,
     mut state: ResMut<CraftingState>,
@@ -428,7 +505,7 @@ fn craft_button_interaction(
             CraftRecipe::Pickaxe => inventory.craft_pickaxe(),
         };
         if crafted {
-            play_sound(&mut commands, &sounds, Sound::Craft);
+            play_sound(&mut commands, &sounds, &settings, Sound::Craft);
             state.message = match recipe.0 {
                 CraftRecipe::Axe => "Топор готов! Выберите его клавишей 2.".to_string(),
                 CraftRecipe::Pickaxe => "Кирка готова! Выберите её клавишей 3.".to_string(),
@@ -454,20 +531,13 @@ fn close_crafting_button_interaction(
 }
 
 fn update_hotbar_selection(
-    tools: Res<ToolState>,
+    hotbar: Res<Hotbar>,
     inventory: Res<Inventory>,
     mut query: Query<(&HotbarSlot, &mut BackgroundColor)>,
 ) {
     for (slot, mut color) in &mut query {
-        let selected = match slot.0 {
-            HotbarKind::Tool(tool) => tools.selected == tool,
-            _ => false,
-        };
-        let owned = match slot.0 {
-            HotbarKind::Tool(Tool::Axe) => inventory.has_axe,
-            HotbarKind::Tool(Tool::Pickaxe) => inventory.has_pickaxe,
-            _ => true,
-        };
+        let selected = hotbar.active_item() == Some(slot.0);
+        let owned = slot.0.count(&inventory) > 0;
         *color = BackgroundColor(if selected {
             Color::srgb(0.95, 0.72, 0.25)
         } else if owned {
@@ -494,10 +564,35 @@ fn update_hotbar_text(inventory: Res<Inventory>, mut query: Query<(&HotbarText, 
                 "—"
             }
             .to_string(),
+            HotbarKind::Apple => inventory.apples.to_string(),
+            HotbarKind::Carrot => inventory.carrots.to_string(),
+            HotbarKind::Grapes => inventory.grapes.to_string(),
+            HotbarKind::Cider => inventory.cider.to_string(),
+            HotbarKind::Hay => inventory.hay.to_string(),
             HotbarKind::Sticks => inventory.sticks.to_string(),
             HotbarKind::Wood => inventory.wood.to_string(),
             HotbarKind::Stone => inventory.stone.to_string(),
         };
+    }
+}
+
+fn update_tooltips(
+    inventory: Res<Inventory>,
+    hovered: Query<(&HotbarSlot, Has<Hovered>)>,
+    mut tooltips: Query<(&HotbarTooltip, &mut Text)>,
+) {
+    for (_, mut text) in &mut tooltips {
+        text.0.clear();
+    }
+    for (slot, is_hovered) in &hovered {
+        if !is_hovered {
+            continue;
+        }
+        for (tooltip, mut text) in &mut tooltips {
+            if tooltip.0 == slot.0 {
+                text.0 = slot.0.tooltip(&inventory);
+            }
+        }
     }
 }
 

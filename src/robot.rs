@@ -13,7 +13,7 @@ impl Plugin for RobotPlugin {
         app.add_systems(OnEnter(GameState::Playing), spawn_robot)
             .add_systems(OnEnter(GameState::Playing), spawn_robot_hud)
             .add_systems(OnExit(GameState::Playing), cleanup_robot)
-            .add_systems(Update, follow_robot.run_if(in_state(GameState::Playing)));
+            .add_systems(Update, follow_robot.run_if(crate::menu::gameplay_active));
     }
 }
 

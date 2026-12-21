@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::audio::{Sound, SoundEffects, play_sound};
+use crate::audio::{AudioSettings, Sound, SoundEffects, play_sound};
 use crate::cider::RecipeBookState;
 use crate::config::WorldConfig;
 use crate::energy::{Energy, EnergyConfig, EnergyEvent};
@@ -8,7 +8,9 @@ use crate::game_ui::GameUiState;
 use crate::inventory::{Inventory, Tool};
 use crate::layers;
 use crate::menu::GameState;
+use crate::movement::Riding;
 use crate::player::Player;
+use crate::progression::Experience;
 use crate::terrain;
 use crate::tools::{CraftingState, ToolState};
 
@@ -32,8 +34,7 @@ impl Plugin for HarvestPlugin {
                     update_particles,
                     update_harvest_hud,
                 )
-                    .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -85,6 +86,7 @@ pub enum HarvestNodeKind {
     Stick,
     LooseStone,
     Stone,
+    Hay,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -101,6 +103,7 @@ impl HarvestNode {
             HarvestNodeKind::Stick => (1, Tool::Hands, 2),
             HarvestNodeKind::LooseStone => (1, Tool::Hands, 2),
             HarvestNodeKind::Stone => (STONE_HITS, Tool::Pickaxe, 4),
+            HarvestNodeKind::Hay => (1, Tool::Hands, 1),
         };
         Self {
             kind,
@@ -259,6 +262,18 @@ pub fn spawn_resource_nodes(
             "resources/rock_large.png",
             Vec2::new(60.0, 72.0),
         ),
+        (
+            HarvestNodeKind::Hay,
+            -100.0,
+            "tiles/grass.png",
+            Vec2::new(42.0, 24.0),
+        ),
+        (
+            HarvestNodeKind::Hay,
+            550.0,
+            "tiles/grass.png",
+            Vec2::new(42.0, 24.0),
+        ),
     ];
 
     for (kind, x, path, size) in specs {
@@ -319,11 +334,20 @@ fn use_tool(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     sounds: Res<SoundEffects>,
+    settings: Res<AudioSettings>,
     mouse: Res<ButtonInput<MouseButton>>,
     energy_config: Res<EnergyConfig>,
-    energy_query: Query<&Energy>,
     mut energy_events: MessageWriter<EnergyEvent>,
-    player_query: Query<(&Player, &GlobalTransform), With<Player>>,
+    mut player_query: Query<
+        (
+            &Player,
+            &GlobalTransform,
+            &Energy,
+            &mut Experience,
+            Has<Riding>,
+        ),
+        With<Player>,
+    >,
     tool_state: Res<ToolState>,
     mut inventory: ResMut<Inventory>,
     ui_state: Res<GameUiState>,
@@ -349,9 +373,16 @@ fn use_tool(
     {
         return;
     }
-    let Ok((player, player_transform)) = player_query.single() else {
+    let Ok((player, player_transform, energy, mut experience, riding)) = player_query.single_mut()
+    else {
         return;
     };
+    if riding {
+        if mouse.just_pressed(MouseButton::Left) {
+            status.message = "Спешитесь с лошади, чтобы использовать инструменты.".to_string();
+        }
+        return;
+    }
     let player_position = player_transform.translation().truncate();
     let tool = tool_state.selected;
 
@@ -396,10 +427,7 @@ fn use_tool(
         return;
     };
     if target.usable {
-        let has_energy = energy_query
-            .single()
-            .map(|energy| energy.current >= energy_config.tool_cost)
-            .unwrap_or(true);
+        let has_energy = energy.current >= energy_config.tool_cost;
         if !has_energy {
             status.message = "Не хватает энергии для использования инструмента.".to_string();
             return;
@@ -410,21 +438,25 @@ fn use_tool(
         HarvestTargetKind::Tree => hit_tree(
             &mut commands,
             &sounds,
+            &settings,
             &asset_server,
             &mut tree_query,
             target.entity,
             tool,
             player.facing,
             &mut inventory,
+            &mut experience,
             &mut status,
         ),
         HarvestTargetKind::Node => hit_node(
             &mut commands,
             &sounds,
+            &settings,
             &mut node_query,
             target.entity,
             tool,
             &mut inventory,
+            &mut experience,
             &mut status,
         ),
     }
@@ -434,6 +466,7 @@ fn use_tool(
 fn hit_tree(
     commands: &mut Commands,
     sounds: &SoundEffects,
+    settings: &AudioSettings,
     asset_server: &AssetServer,
     query: &mut Query<
         (
@@ -449,6 +482,7 @@ fn hit_tree(
     tool: Tool,
     facing: f32,
     inventory: &mut Inventory,
+    experience: &mut Experience,
     status: &mut HarvestStatus,
 ) {
     let Ok((_, mut tree, local, global, child)) = query.get_mut(entity) else {
@@ -466,13 +500,14 @@ fn hit_tree(
     let position = global.translation();
     match tree.hit() {
         TreeHit::Damaged => {
-            play_sound(commands, sounds, Sound::Chop);
+            play_sound(commands, sounds, settings, Sound::Chop);
             spawn_particles(commands, position, Color::srgb(0.45, 0.25, 0.10), 6);
             status.message = format!("Удар по дереву! Осталось ударов: {}.", tree.hp);
         }
         TreeHit::Felled => {
-            play_sound(commands, sounds, Sound::TreeFall);
+            play_sound(commands, sounds, settings, Sound::TreeFall);
             inventory.collect_wood(4);
+            experience.add_experience(8);
             spawn_particles(commands, position, Color::srgb(0.45, 0.25, 0.10), 12);
             start_tree_fall(
                 commands,
@@ -492,10 +527,12 @@ fn hit_tree(
 fn hit_node(
     commands: &mut Commands,
     sounds: &SoundEffects,
+    settings: &AudioSettings,
     query: &mut Query<(Entity, &mut HarvestNode, &GlobalTransform), Without<Player>>,
     entity: Entity,
     tool: Tool,
     inventory: &mut Inventory,
+    experience: &mut Experience,
     status: &mut HarvestStatus,
 ) {
     let Ok((_, mut node, global)) = query.get_mut(entity) else {
@@ -520,21 +557,27 @@ fn hit_node(
     let kind = node.kind;
     if node.hit() {
         commands.entity(entity).despawn();
+        experience.add_experience(4);
         match kind {
             HarvestNodeKind::Stick => {
                 inventory.collect_sticks(node.reward);
-                play_sound(commands, sounds, Sound::Chop);
+                play_sound(commands, sounds, settings, Sound::Chop);
                 status.message = format!("Собрано палок: +{}.", node.reward);
             }
             HarvestNodeKind::LooseStone => {
                 inventory.collect_stone(node.reward);
-                play_sound(commands, sounds, Sound::Mine);
+                play_sound(commands, sounds, settings, Sound::Mine);
                 status.message = format!("Собрано камней: +{}.", node.reward);
             }
             HarvestNodeKind::Stone => {
                 inventory.collect_stone(node.reward);
-                play_sound(commands, sounds, Sound::Mine);
+                play_sound(commands, sounds, settings, Sound::Mine);
                 status.message = format!("Каменный узел добыт! Камень: +{}.", node.reward);
+            }
+            HarvestNodeKind::Hay => {
+                inventory.collect_hay();
+                play_sound(commands, sounds, settings, Sound::Chop);
+                status.message = "Собрано сено для лошади.".to_string();
             }
         }
         spawn_particles(
@@ -547,7 +590,7 @@ fn hit_node(
             8,
         );
     } else {
-        play_sound(commands, sounds, Sound::Mine);
+        play_sound(commands, sounds, settings, Sound::Mine);
         spawn_particles(commands, position, Color::srgb(0.45, 0.48, 0.52), 5);
         status.message = format!("Осталось ударов: {}.", node.hp);
     }

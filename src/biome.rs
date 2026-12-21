@@ -2,7 +2,6 @@ use bevy::prelude::*;
 
 use crate::config::WorldConfig;
 use crate::layers;
-use crate::menu::GameState;
 use crate::terrain::{self, SimpleRng};
 
 pub struct BiomePlugin;
@@ -11,7 +10,7 @@ impl Plugin for BiomePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (move_satellites, animate_river).run_if(in_state(GameState::Playing)),
+            (move_satellites, animate_river).run_if(crate::menu::gameplay_active),
         );
     }
 }

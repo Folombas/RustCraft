@@ -28,7 +28,7 @@ impl Plugin for GameUiPlugin {
                     update_map_marker,
                 )
                     .chain()
-                    .run_if(in_state(GameState::Playing)),
+                    .run_if(crate::menu::gameplay_active),
             );
     }
 }
@@ -104,7 +104,7 @@ fn button_node(width: f32, height: f32) -> Node {
 }
 
 pub fn inventory_summary(inventory: &Inventory) -> String {
-    format!(
+    let summary = format!(
         "Яблоки: {} | Морковь: {} | Виноград: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nПредметов: {}\nЗанято слотов: {} / 9",
         inventory.apples,
         inventory.carrots,
@@ -121,12 +121,24 @@ pub fn inventory_summary(inventory: &Inventory) -> String {
         },
         inventory.total_items(),
         inventory.used_slots()
+    );
+    let items = inventory
+        .sorted_items()
+        .into_iter()
+        .map(|item| item.name())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "{summary}\nСено: {} | Сортировка O: {}\n{}",
+        inventory.hay,
+        inventory.sort_mode.name(),
+        items
     )
 }
 
 pub fn backpack_summary(inventory: &Inventory) -> String {
     format!(
-        "Рюкзак героя\n\nЯблоки: {} | Морковь: {} | Виноград: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {}\nТопор: {} | Кирка: {}\n\nВсего находок: {}\nСлотов занято: {} / 9\n\nРубите деревья и добывайте камни инструментами.",
+        "Рюкзак героя\n\nЯблоки: {} | Морковь: {} | Виноград: {} | Сидр: {}\nДревесина: {} | Камень: {} | Палки: {} | Сено: {}\nТопор: {} | Кирка: {}\n\nВсего находок: {}\nСлотов занято: {} / 9\n\nРубите деревья и добывайте камни инструментами.",
         inventory.apples,
         inventory.carrots,
         inventory.grapes,
@@ -134,6 +146,7 @@ pub fn backpack_summary(inventory: &Inventory) -> String {
         inventory.wood,
         inventory.stone,
         inventory.sticks,
+        inventory.hay,
         if inventory.has_axe { "да" } else { "нет" },
         if inventory.has_pickaxe {
             "да"
@@ -177,7 +190,7 @@ fn spawn_controls_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Color::WHITE,
             ));
             root.spawn(text_bundle(
-                "B — рецепты | F — кормить зайку | Esc — закрыть".to_string(),
+                "B — рецепты | F — зайка | E/H — лошадь | Esc — пауза".to_string(),
                 text_font(&asset_server, 18.0),
                 Color::srgb(0.9, 0.95, 1.0),
             ));

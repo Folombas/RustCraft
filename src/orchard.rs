@@ -1,11 +1,13 @@
 use bevy::prelude::*;
 
+use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
 use crate::config::WorldConfig;
 use crate::harvest::ChoppableTree;
 use crate::inventory::Inventory;
 use crate::layers;
-use crate::menu::GameState;
+use crate::movement::Riding;
 use crate::player::Player;
+use crate::progression::ExperienceEvent;
 use crate::terrain;
 
 pub struct OrchardPlugin;
@@ -14,7 +16,7 @@ impl Plugin for OrchardPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            collect_ripe_apples.run_if(in_state(GameState::Playing)),
+            collect_ripe_apples.run_if(crate::menu::gameplay_active),
         );
     }
 }
@@ -119,16 +121,23 @@ fn spawn_tree(
     tree_entity
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_ripe_apples(
     mut commands: Commands,
-    player_query: Query<&GlobalTransform, With<Player>>,
+    player_query: Query<(&GlobalTransform, Has<Riding>), With<Player>>,
     mut apple_query: Query<(Entity, &RipeApple, &GlobalTransform), Without<AppleTree>>,
     mut tree_query: Query<&mut AppleTree, Without<RipeApple>>,
     mut inventory: ResMut<Inventory>,
+    mut xp_events: MessageWriter<ExperienceEvent>,
+    audio: Res<GameAudio>,
+    settings: Res<AudioSettings>,
 ) {
-    let Ok(player_transform) = player_query.single() else {
+    let Ok((player_transform, riding)) = player_query.single() else {
         return;
     };
+    if riding {
+        return;
+    }
     let player_position = player_transform.translation().truncate();
 
     for (apple_entity, apple, apple_transform) in &mut apple_query {
@@ -142,5 +151,7 @@ fn collect_ripe_apples(
         if let Ok(mut tree) = tree_query.get_mut(apple.tree) {
             tree.remaining = tree.remaining.saturating_sub(1);
         }
+        xp_events.write(ExperienceEvent { amount: 3 });
+        play_game_sound(&mut commands, &audio, &settings, GameSound::Pickup);
     }
 }

@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
 use bevy_ecs_tilemap::prelude::*;
 
+mod achievements;
 mod animation;
 mod audio;
 mod background;
@@ -14,14 +15,17 @@ mod energy;
 mod farm;
 mod game_ui;
 mod harvest;
+mod horse;
 mod inventory;
 mod layers;
 mod menu;
 mod movement;
 mod orchard;
+mod pause_menu;
 mod pet;
 mod physics;
 mod player;
+mod progression;
 mod robot;
 mod season;
 mod shadows;
@@ -56,20 +60,24 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.53, 0.81, 0.92)))
         .insert_resource(config::WorldConfig::default())
         .init_resource::<inventory::Inventory>()
-        .init_resource::<audio::SoundEffects>()
+        .add_plugins(audio::AudioPlugin)
         .add_plugins(TilemapPlugin)
         .add_plugins(animation::AnimationPlugin)
         .add_plugins(camera::CameraPlugin)
         .add_plugins(background::BackgroundPlugin)
         .add_plugins(menu::MenuPlugin)
+        .add_plugins(pause_menu::PauseMenuPlugin)
+        .add_plugins(progression::ProgressionPlugin)
         .add_plugins(energy::EnergyPlugin)
         .add_plugins(season::SeasonPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(pet::PetPlugin)
         .add_plugins(robot::RobotPlugin)
         .add_plugins(world::WorldPlugin)
+        .add_plugins(horse::HorsePlugin)
         .add_plugins(biome::BiomePlugin)
         .add_plugins(vertical_farm::VerticalFarmPlugin)
+        .add_plugins(achievements::AchievementsPlugin)
         .add_plugins(farm::FarmPlugin)
         .add_plugins(orchard::OrchardPlugin)
         .add_plugins(cider::CiderPlugin)
