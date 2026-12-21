@@ -33,10 +33,51 @@ Used files:
 
 Full license text: `licenses/kenney-platformer-art.txt`.
 
-## Original graphics
+## Nature Kit — Kenney
+
+Source: https://kenney.nl/assets/nature-kit
+Mirror: https://github.com/ETdoFresh/kenney.nl/tree/master/kenney_natureKit_2.1
+License: CC0 1.0 Universal.
+
+Used file: `orchard/tree_oak.png` — `Side/tree_oak.png`.
+Full license text: `licenses/kenney-nature-kit.txt`.
+
+## Food Kit — Kenney
+
+Source: https://kenney.nl/assets/food-kit
+Mirror: https://github.com/ETdoFresh/kenney.nl/tree/master/foodKit_v1.2
+License: CC0 1.0 Universal.
+
+Used files:
+- `orchard/apple.png` — `Side/apple.png`;
+- `cider/barrel.png` — `Side/barrel.png`;
+- `cider/soda_bottle.png` — `Side/sodaBottle.png`;
+- `cider/cider_bottle.png` — project-specific recolor of `sodaBottle.png`.
+
+Full license text: `licenses/kenney-food-kit.txt`.
+
+## Furniture Kit — Kenney
+
+Source: https://kenney.nl/assets/furniture-kit
+Mirror: https://github.com/ETdoFresh/kenney.nl/tree/master/furniturekit_updated
+License: CC0 1.0 Universal.
+
+Used file: `cider/books.png` — `Side/books.png`;
+`cider/recipe_book.png` is a nearest-neighbor enlargement made for the recipe book UI.
+Full license text: `licenses/kenney-furniture-kit.txt`.
+
+## Liberation Sans
+
+`fonts/LiberationSans-Regular.ttf` is bundled to display Cyrillic UI text.
+Copyright and SIL Open Font License 1.1 are in `licenses/liberation-fonts.txt`.
+Source: https://github.com/liberationfonts
+
+## Original graphics and derivatives
 
 - `shadows/blob.png` — original soft elliptical shadow generated for RustCraft.
 - `background/mountains-far.png` and `background/mountains-near.png` — original
   procedural mountain artwork described above.
+- `cider/cider_bottle.png` and `cider/recipe_book.png` — project-specific derivatives
+  of the CC0 assets listed above.
 
 The original `assets/tiles.png` placeholder has been replaced by the atlas.
