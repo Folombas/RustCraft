@@ -160,3 +160,18 @@ The original `assets/tiles.png` placeholder has been replaced by the atlas.
 No external asset license is required for these files.
 
 `assets/farm/grape.png` — оригинальный pixel-art спрайт винограда, создан для RustCraft.
+
+## Swamp and fishing CC0 sprites
+
+- `enemies/frog.png` — Pixel frog by scofanogd, OpenGameArt:
+  https://opengameart.org/content/pixel-frog-0
+  Direct file: https://opengameart.org/sites/default/files/froggy.png
+  License: CC0 1.0 Universal.
+- `fishing/fish.png` — first frame of the CC0 animated fish by kotnaszynce:
+  https://opengameart.org/content/fish-0
+  Direct file: https://opengameart.org/sites/default/files/Sprite-00h03.gif
+  License: CC0 1.0 Universal. PNG frame extracted for RustCraft.
+
+These files were downloaded during the swamp/fishing implementation. Other
+swamp creatures, baits and new sound effects use project fallback sprites and
+the existing CC0 Kenney Impact Sounds until suitable CC0 replacements are added.
