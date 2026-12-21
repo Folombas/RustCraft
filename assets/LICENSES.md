@@ -50,6 +50,7 @@ License: CC0 1.0 Universal.
 
 Used files:
 - `orchard/apple.png` — `Side/apple.png`;
+- `farm/carrot.png` — `Side/carrot.png`;
 - `cider/barrel.png` — `Side/barrel.png`;
 - `cider/soda_bottle.png` — `Side/sodaBottle.png`;
 - `cider/cider_bottle.png` — project-specific recolor of `sodaBottle.png`.
@@ -66,6 +67,19 @@ Used file: `cider/books.png` — `Side/books.png`;
 `cider/recipe_book.png` is a nearest-neighbor enlargement made for the recipe book UI.
 Full license text: `licenses/kenney-furniture-kit.txt`.
 
+## Animated Wild Animals — ScratchIO
+
+Source: https://opengameart.org/content/animated-wild-animals
+Mirror used for downloads: https://github.com/kumaru100/bunny-walk
+License: CC0 1.0 Universal; the original asset page names ScratchIO as author.
+
+Used files:
+- `player/rabbit_run.png` — six 32×26 run frames;
+- `player/rabbit_idle.png` — ten 32×26 idle frames;
+- `player/rabbit_portrait.png` — first idle frame, enlarged for the menu.
+
+Full license text and attribution: `licenses/animated-wild-animals.txt`.
+
 ## Liberation Sans
 
 `fonts/LiberationSans-Regular.ttf` is bundled to display Cyrillic UI text.
@@ -79,5 +93,7 @@ Source: https://github.com/liberationfonts
   procedural mountain artwork described above.
 - `cider/cider_bottle.png` and `cider/recipe_book.png` — project-specific derivatives
   of the CC0 assets listed above.
+- `farm/soil.png`, `ui/inventory.png`, `ui/backpack.png`, `ui/map.png` and
+  `ui/world_map.png` — original pixel artwork created for RustCraft.
 
 The original `assets/tiles.png` placeholder has been replaced by the atlas.
