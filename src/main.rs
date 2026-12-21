@@ -10,6 +10,9 @@ mod player;
 mod sky;
 mod world;
 
+#[cfg(test)]
+mod tests;
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {

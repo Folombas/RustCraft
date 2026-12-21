@@ -38,7 +38,7 @@ impl WorldObject {
 
 /// Корень иерархии текущего уровня.
 #[derive(Component)]
-struct LevelRoot;
+pub(crate) struct LevelRoot;
 
 #[derive(Component)]
 struct MovingPlatform {
@@ -47,14 +47,14 @@ struct MovingPlatform {
     max_y: f32,
 }
 
-struct SimpleRng(u64);
+pub(crate) struct SimpleRng(u64);
 
 impl SimpleRng {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(seed)
     }
 
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6364136223846793005)
@@ -62,7 +62,7 @@ impl SimpleRng {
         self.0
     }
 
-    fn range(&mut self, min: f32, max: f32) -> f32 {
+    pub(crate) fn range(&mut self, min: f32, max: f32) -> f32 {
         let t = ((self.next_u64() >> 32) as f32) / (u32::MAX as f32);
         min + t * (max - min)
     }
@@ -241,7 +241,7 @@ fn spawn_platforms(
     }
 }
 
-fn cleanup_world(mut commands: Commands, query: Query<Entity, With<LevelRoot>>) {
+pub(crate) fn cleanup_world(mut commands: Commands, query: Query<Entity, With<LevelRoot>>) {
     for entity in &query {
         // Bevy 0.20 при despawn корня автоматически удаляет потомков.
         commands.entity(entity).despawn();

@@ -134,11 +134,15 @@ fn spawn_player(
         });
 }
 
-fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {
+pub(crate) fn cleanup_player(mut commands: Commands, query: Query<Entity, With<Player>>) {
     for entity in &query {
         // Дочерние сущности визуала удаляются вместе с корнем игрока.
         commands.entity(entity).despawn();
     }
+}
+
+pub(crate) fn has_ground_contact(hits: &ShapeHits) -> bool {
+    hits.iter().any(|hit| hit.normal2.y < GROUND_NORMAL_LIMIT)
 }
 
 fn player_movement(
@@ -174,11 +178,11 @@ fn player_movement(
         }
 
         // ShapeCaster даёт нормаль нижней части cast shape: у опоры она направлена вниз.
-        let has_ground_contact = hits.iter().any(|hit| hit.normal2.y < GROUND_NORMAL_LIMIT);
+        let is_grounded = has_ground_contact(hits);
         let was_grounded = grounded.is_some();
 
         // Не восстановляем coyote time во время подъёма после собственного прыжка.
-        if has_ground_contact && velocity.y <= 0.0 {
+        if is_grounded && velocity.y <= 0.0 {
             if !was_grounded {
                 commands.entity(entity).insert(Grounded);
             }
