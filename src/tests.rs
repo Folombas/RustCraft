@@ -9,6 +9,7 @@ use crate::background::{mountain_base_position, parallax_position};
 use crate::biome::{
     AtmosphereLayer, TerrainBiome, atmosphere_layer, atmosphere_star_visibility, terrain_biome,
 };
+use crate::biomes::{Biome, BiomeMap};
 use crate::camera::{camera_frame_offset, clamp_camera_position};
 use crate::cider::{BREW_DURATION_SECONDS, BrewingState, try_start_brew};
 use crate::config::WorldConfig;
@@ -17,13 +18,18 @@ use crate::energy::{
     lose_resources_on_sleep,
 };
 use crate::farm::{CARROT_GROW_SECONDS, CarrotPlant, farm_plot_specs, in_harvest_range};
+use crate::fishing::{
+    BaitRegistry, FishRarity, FishRegistry, FishingConditions, FishingConfig, FishingMinigame,
+    FishingMinigameState, FishingSkill, MinigameResult, choose_fish, species_available,
+    tick_reeling,
+};
 use crate::game_ui::{backpack_summary, inventory_summary, map_marker_position};
 use crate::harvest::{
     ChoppableTree, HarvestNode, HarvestNodeKind, HarvestTarget, HarvestTargetKind, TreeHit,
     in_tool_range, select_harvest_target,
 };
 use crate::horse::{Horse, HorseFood, HorseState};
-use crate::inventory::{Hotbar, Inventory, ItemKind, SortMode, Tool};
+use crate::inventory::{BaitKind, FishSpeciesId, Hotbar, Inventory, ItemKind, SortMode, Tool};
 use crate::layers;
 use crate::menu::AppState;
 use crate::movement::Mover;
@@ -33,9 +39,11 @@ use crate::pet::{PET_TAMING_CARROTS, Pet};
 use crate::player::{Player, cleanup_player, has_ground_contact};
 use crate::progression::{Experience, progression_bonuses};
 use crate::season::{
-    Season, SeasonClock, Weather, WeatherClock, advance_season_clock, advance_weather_clock,
+    DayPhase, Season, SeasonClock, Weather, WeatherClock, advance_season_clock,
+    advance_weather_clock,
 };
 use crate::sky::{DAY_CYCLE_SECONDS, sample_light, sample_sky, star_visibility};
+use crate::swamp_enemies::{FrogState, MermaidState, frog_next_state, mermaid_next_state};
 use crate::terrain::{
     CAVE_ENTRANCE_X, MAX_TERRAIN_SLOPE, SimpleRng, heightfield_heights, in_cave_entrance,
     terrain_height, terrain_segments,
@@ -43,6 +51,7 @@ use crate::terrain::{
 use crate::vertical_farm::{
     Crop, CropKind, GrowthStage, PlotSupport, WaterLevel, growth_multiplier,
 };
+use crate::vodyanoy_boss::{BossPhase, boss_attack_interval, boss_phase_for_health};
 use crate::world::{LevelRoot, cleanup_world};
 
 fn assert_close(actual: f32, expected: f32) {
@@ -928,4 +937,199 @@ fn hay_nodes_are_collectable_by_hands() {
     let node = HarvestNode::new(HarvestNodeKind::Hay);
     assert!(node.can_use(Tool::Hands));
     assert_eq!(node.reward, 1);
+}
+
+#[test]
+fn regional_biomes_cover_swamp_lake_and_cave() {
+    let config = WorldConfig::default();
+    let map = BiomeMap::default();
+    let ground = config.ground_y();
+    assert_eq!(
+        map.biome_at(Vec2::new(1500.0, ground), &config),
+        Biome::Swamp
+    );
+    assert_eq!(
+        map.biome_at(Vec2::new(2500.0, ground), &config),
+        Biome::Lake
+    );
+    assert_eq!(map.biome_at(Vec2::new(0.0, ground), &config), Biome::Meadow);
+    assert_eq!(
+        map.biome_at(Vec2::new(0.0, ground - 200.0), &config),
+        Biome::Cave
+    );
+    assert_close(terrain_height(&config, 1500.0), ground);
+    assert_close(terrain_height(&config, 2500.0), ground);
+    assert!(terrain_height(&config, 3000.0) > ground);
+}
+
+#[test]
+fn biome_effects_change_movement_farm_and_light() {
+    assert!(Biome::Swamp.speed_multiplier() < Biome::Meadow.speed_multiplier());
+    assert!(Biome::Swamp.traction_multiplier() < Biome::Meadow.traction_multiplier());
+    assert!(Biome::Swamp.crop_growth_multiplier() < Biome::Forest.crop_growth_multiplier());
+    assert_eq!(Biome::Forest.crop_yield(1), 2);
+    assert_eq!(Biome::Swamp.crop_yield(1), 1);
+    assert!(Biome::Swamp.light_multiplier() < Biome::Lake.light_multiplier());
+}
+
+#[test]
+fn frog_ai_follows_patrol_chase_attack_return() {
+    assert_eq!(
+        frog_next_state(FrogState::Patrol, 100.0, 360.0, true),
+        FrogState::Chase
+    );
+    assert_eq!(
+        frog_next_state(FrogState::Chase, 100.0, 360.0, true),
+        FrogState::Attack
+    );
+    assert_eq!(
+        frog_next_state(FrogState::Attack, 100.0, 360.0, false),
+        FrogState::Chase
+    );
+    assert_eq!(
+        frog_next_state(FrogState::Chase, 600.0, 360.0, true),
+        FrogState::Return
+    );
+}
+
+#[test]
+fn mermaid_ai_follows_lurk_ambush_attack_retreat() {
+    assert_eq!(
+        mermaid_next_state(MermaidState::Lurk, 100.0, 430.0, true),
+        MermaidState::Ambush
+    );
+    assert_eq!(
+        mermaid_next_state(MermaidState::Ambush, 200.0, 430.0, true),
+        MermaidState::RangedAttack
+    );
+    assert_eq!(
+        mermaid_next_state(MermaidState::RangedAttack, 200.0, 430.0, false),
+        MermaidState::Retreat
+    );
+    assert_eq!(
+        mermaid_next_state(MermaidState::Retreat, 500.0, 430.0, true),
+        MermaidState::Lurk
+    );
+}
+
+#[test]
+fn vodyanoy_has_three_health_phases_and_faster_rage() {
+    assert_eq!(boss_phase_for_health(12, 12), BossPhase::Phase1);
+    assert_eq!(boss_phase_for_health(6, 12), BossPhase::Phase2);
+    assert_eq!(boss_phase_for_health(3, 12), BossPhase::Phase3);
+    assert_eq!(boss_phase_for_health(0, 12), BossPhase::Defeated);
+    assert!(
+        boss_attack_interval(BossPhase::Phase3, 2.4) < boss_attack_interval(BossPhase::Phase1, 2.4)
+    );
+}
+
+#[test]
+fn fishing_conditions_filter_species_by_biome_weather_and_time() {
+    let registry = FishRegistry::default();
+    assert_eq!(registry.species.len(), 12);
+    assert!(FishRarity::Legendary.xp_value() > FishRarity::Common.xp_value());
+    let eel = registry.get(FishSpeciesId::GlassEel).unwrap();
+    let night_rain = FishingConditions {
+        biome: Biome::Swamp,
+        season: Season::Spring,
+        weather: Weather::Rain,
+        day_phase: DayPhase::Night,
+    };
+    assert!(species_available(eel, night_rain));
+    assert!(!species_available(
+        eel,
+        FishingConditions {
+            day_phase: DayPhase::Day,
+            ..night_rain
+        }
+    ));
+    assert!(!species_available(
+        eel,
+        FishingConditions {
+            biome: Biome::Lake,
+            ..night_rain
+        }
+    ));
+}
+
+#[test]
+fn fishing_choice_returns_an_available_species() {
+    let registry = FishRegistry::default();
+    let baits = BaitRegistry::default();
+    let conditions = FishingConditions {
+        biome: Biome::Lake,
+        season: Season::Spring,
+        weather: Weather::Clear,
+        day_phase: DayPhase::Day,
+    };
+    let mut rng = SimpleRng::new(7);
+    let selected = choose_fish(&registry, baits.get(BaitKind::Worm), conditions, &mut rng)
+        .expect("common lake fish should be available");
+    assert!(species_available(&selected, conditions));
+}
+
+#[test]
+fn reeling_can_catch_fish_or_overload_the_line() {
+    let registry = FishRegistry::default();
+    let config = FishingConfig::default();
+    let baits = BaitRegistry::default();
+    let skill = FishingSkill::default();
+    let rod = config.rod(crate::fishing::RodKind::Basic);
+    let bait = baits.get(BaitKind::Worm);
+
+    let common = registry.get(FishSpeciesId::MudPerch).unwrap();
+    let mut game = FishingMinigame::start_reeling(common.id);
+    for _ in 0..40 {
+        if tick_reeling(&mut game, 0.1, true, common, rod, bait, &skill) != MinigameResult::Continue
+        {
+            break;
+        }
+    }
+    assert_eq!(game.state, FishingMinigameState::Caught);
+
+    let legendary = registry.get(FishSpeciesId::LegendaryWaterDragon).unwrap();
+    let mut game = FishingMinigame::start_reeling(legendary.id);
+    for _ in 0..50 {
+        if tick_reeling(&mut game, 0.1, true, legendary, rod, bait, &skill)
+            != MinigameResult::Continue
+        {
+            break;
+        }
+    }
+    assert_eq!(game.state, FishingMinigameState::Escaped);
+}
+
+#[test]
+fn fishing_skill_levels_unlock_rods_and_reduce_difficulty() {
+    let mut skill = FishingSkill::default();
+    assert_eq!(skill.add_xp(100), 1);
+    assert_eq!(skill.level, 2);
+    assert!(skill.difficulty_multiplier() < 1.0);
+    let config = FishingConfig::default();
+    assert!(!skill.unlocked_rod(config.rod(crate::fishing::RodKind::Carbon)));
+    skill.level = 3;
+    assert!(skill.unlocked_rod(config.rod(crate::fishing::RodKind::Carbon)));
+}
+
+#[test]
+fn fish_and_baits_are_stored_in_inventory() {
+    let mut inventory = Inventory::default();
+    inventory.collect_fish(FishSpeciesId::MudPerch, 2);
+    inventory.collect_bait(BaitKind::Worm, 3);
+    assert_eq!(inventory.fish_count(FishSpeciesId::MudPerch), 2);
+    assert_eq!(inventory.bait_count(BaitKind::Worm), 3);
+    assert_eq!(inventory.total_items(), 5);
+    assert_eq!(inventory.used_slots(), 2);
+    assert!(
+        inventory
+            .sorted_items()
+            .contains(&ItemKind::Fish(FishSpeciesId::MudPerch))
+    );
+    assert!(
+        inventory
+            .sorted_items()
+            .contains(&ItemKind::Bait(BaitKind::Worm))
+    );
+    assert!(inventory.consume_bait(BaitKind::Worm));
+    assert_eq!(inventory.bait_count(BaitKind::Worm), 2);
 }
