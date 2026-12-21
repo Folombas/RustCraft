@@ -475,7 +475,7 @@ fn horse_movement(
             450.0
         };
         let target = direction * base_speed * mover.effective_speed(1.0);
-        let response = (1.0 - (-mover.traction.max(0.1) * delta).exp()).clamp(0.0, 1.0);
+        let response = (1.0 - (-mover.effective_traction() * delta).exp()).clamp(0.0, 1.0);
         velocity.x += (target - velocity.x) * response;
         if !is_grounded {
             velocity.x += season.physics().wind_force * delta;

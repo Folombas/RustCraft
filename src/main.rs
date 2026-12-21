@@ -8,11 +8,13 @@ mod animation;
 mod audio;
 mod background;
 mod biome;
+mod biomes;
 mod camera;
 mod cider;
 mod config;
 mod energy;
 mod farm;
+mod fishing;
 mod game_ui;
 mod harvest;
 mod horse;
@@ -30,9 +32,11 @@ mod robot;
 mod season;
 mod shadows;
 mod sky;
+mod swamp_enemies;
 mod terrain;
 mod tools;
 mod vertical_farm;
+mod vodyanoy_boss;
 mod world;
 
 #[cfg(test)]
@@ -74,6 +78,10 @@ fn main() {
         .add_plugins(pet::PetPlugin)
         .add_plugins(robot::RobotPlugin)
         .add_plugins(world::WorldPlugin)
+        .add_plugins(biomes::WorldBiomesPlugin)
+        .add_plugins(swamp_enemies::SwampEnemiesPlugin)
+        .add_plugins(vodyanoy_boss::VodyanoyBossPlugin)
+        .add_plugins(fishing::FishingPlugin)
         .add_plugins(horse::HorsePlugin)
         .add_plugins(biome::BiomePlugin)
         .add_plugins(vertical_farm::VerticalFarmPlugin)

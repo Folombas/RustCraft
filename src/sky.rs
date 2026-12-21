@@ -4,10 +4,11 @@ use std::f32::consts::PI;
 use std::time::Duration;
 
 use crate::biome;
+use crate::biomes::BiomeMap;
 use crate::camera::CameraPosition;
 use crate::config::WorldConfig;
 use crate::layers;
-use crate::season::Weather;
+use crate::season::{DayPhase, Weather};
 
 pub const DAY_CYCLE_SECONDS: f32 = 1440.0;
 
@@ -272,6 +273,8 @@ fn update_sky(
     camera_position: Res<CameraPosition>,
     config: Res<WorldConfig>,
     weather: Res<Weather>,
+    biome_map: Res<BiomeMap>,
+    mut day_phase: ResMut<DayPhase>,
     mut cycle: ResMut<DayNightCycle>,
     mut clear_color: ResMut<ClearColor>,
     mut sun_light: ResMut<SunLight>,
@@ -292,6 +295,11 @@ fn update_sky(
 ) {
     cycle.timer.tick(time.delta());
     let t = cycle.timer.fraction();
+    *day_phase = if t < 0.5 {
+        DayPhase::Day
+    } else {
+        DayPhase::Night
+    };
 
     let (width, height) = window_size(&window_query);
 
@@ -306,7 +314,7 @@ fn update_sky(
         weather.apply_to_color(sky_color)
     };
 
-    let light = sample_light(t);
+    let light = sample_light(t) * biome_map.current.light_multiplier();
     let star_vis = (star_visibility(t).max(biome::atmosphere_star_visibility(relative_height)))
         * sky_visibility;
 

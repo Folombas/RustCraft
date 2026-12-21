@@ -195,7 +195,7 @@ fn spawn_controls_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Color::srgb(0.9, 0.95, 1.0),
             ));
             root.spawn(text_bundle(
-                "C — крафт | ЛКМ — рубка и добыча".to_string(),
+                "C — крафт | Q — атака | G — рыбалка | Z/X — снасть".to_string(),
                 text_font(&asset_server, 18.0),
                 Color::srgb(0.9, 0.95, 1.0),
             ));

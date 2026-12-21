@@ -8,6 +8,7 @@ pub struct SeasonPlugin;
 impl Plugin for SeasonPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Season>()
+            .init_resource::<DayPhase>()
             .init_resource::<SeasonClock>()
             .init_resource::<Weather>()
             .init_resource::<WeatherClock>()
@@ -20,6 +21,13 @@ impl Plugin for SeasonPlugin {
                     .run_if(crate::menu::gameplay_active),
             );
     }
+}
+
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum DayPhase {
+    #[default]
+    Day,
+    Night,
 }
 
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]

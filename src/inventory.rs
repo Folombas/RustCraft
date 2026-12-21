@@ -1,5 +1,98 @@
 use bevy::prelude::*;
 
+pub const FISH_SPECIES_COUNT: usize = 12;
+pub const BAIT_KIND_COUNT: usize = 6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FishSpeciesId {
+    MudPerch,
+    SwampPike,
+    GlassEel,
+    LakeTrout,
+    SilverCarp,
+    MoonPerch,
+    StormBass,
+    FogRay,
+    EmberKoi,
+    CrystalCarp,
+    AbyssSturgeon,
+    LegendaryWaterDragon,
+}
+
+impl FishSpeciesId {
+    pub const ALL: [Self; FISH_SPECIES_COUNT] = [
+        Self::MudPerch,
+        Self::SwampPike,
+        Self::GlassEel,
+        Self::LakeTrout,
+        Self::SilverCarp,
+        Self::MoonPerch,
+        Self::StormBass,
+        Self::FogRay,
+        Self::EmberKoi,
+        Self::CrystalCarp,
+        Self::AbyssSturgeon,
+        Self::LegendaryWaterDragon,
+    ];
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::MudPerch => "Болотный окунь",
+            Self::SwampPike => "Болотная щука",
+            Self::GlassEel => "Стеклянный угорь",
+            Self::LakeTrout => "Озёрная форель",
+            Self::SilverCarp => "Серебряный карп",
+            Self::MoonPerch => "Лунный окунь",
+            Self::StormBass => "Грозовой бас",
+            Self::FogRay => "Туманный скат",
+            Self::EmberKoi => "Угасающий карп",
+            Self::CrystalCarp => "Хрустальный карп",
+            Self::AbyssSturgeon => "Бездонный осётр",
+            Self::LegendaryWaterDragon => "Легендарный водяной дракон",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BaitKind {
+    Worm,
+    Corn,
+    Bread,
+    Spinner,
+    Wobbler,
+    LegendaryLure,
+}
+
+impl BaitKind {
+    pub const ALL: [Self; BAIT_KIND_COUNT] = [
+        Self::Worm,
+        Self::Corn,
+        Self::Bread,
+        Self::Spinner,
+        Self::Wobbler,
+        Self::LegendaryLure,
+    ];
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Worm => "Червь",
+            Self::Corn => "Кукуруза",
+            Self::Bread => "Хлеб",
+            Self::Spinner => "Блесна",
+            Self::Wobbler => "Воблер",
+            Self::LegendaryLure => "Легендарная приманка",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
     Hands,
@@ -18,6 +111,8 @@ pub enum ItemKind {
     Grapes,
     Cider,
     Hay,
+    Fish(FishSpeciesId),
+    Bait(BaitKind),
 }
 
 impl ItemKind {
@@ -34,6 +129,8 @@ impl ItemKind {
             Self::Grapes => "Виноград",
             Self::Cider => "Сидр",
             Self::Hay => "Сено",
+            Self::Fish(id) => id.name(),
+            Self::Bait(kind) => kind.name(),
         }
     }
 
@@ -50,6 +147,8 @@ impl ItemKind {
             Self::Grapes => "Урожай вертикальной фермы",
             Self::Cider => "Напиток с восстановлением энергии",
             Self::Hay => "Корм для лошади",
+            Self::Fish(_) => "Рыба, добытая удочкой",
+            Self::Bait(_) => "Приманка для рыбалки",
         }
     }
 
@@ -66,6 +165,8 @@ impl ItemKind {
             Self::Grapes => inventory.grapes,
             Self::Cider => inventory.cider,
             Self::Hay => inventory.hay,
+            Self::Fish(id) => inventory.fish[id.index()],
+            Self::Bait(kind) => inventory.baits[kind.index()],
         }
     }
 
@@ -84,6 +185,8 @@ impl ItemKind {
             Self::Sticks | Self::Wood | Self::Stone => 1,
             Self::Apple | Self::Carrot | Self::Grapes | Self::Cider => 2,
             Self::Hay => 3,
+            Self::Fish(_) => 4,
+            Self::Bait(_) => 5,
         }
     }
 }
@@ -162,6 +265,8 @@ pub struct Inventory {
     pub wood: u32,
     pub stone: u32,
     pub sticks: u32,
+    pub fish: [u32; FISH_SPECIES_COUNT],
+    pub baits: [u32; BAIT_KIND_COUNT],
     pub has_axe: bool,
     pub has_pickaxe: bool,
     pub sort_mode: SortMode,
@@ -195,6 +300,33 @@ impl Inventory {
             return false;
         }
         self.hay -= 1;
+        true
+    }
+
+    pub fn fish_count(&self, id: FishSpeciesId) -> u32 {
+        self.fish[id.index()]
+    }
+
+    pub fn collect_fish(&mut self, id: FishSpeciesId, amount: u32) {
+        let index = id.index();
+        self.fish[index] = self.fish[index].saturating_add(amount);
+    }
+
+    pub fn bait_count(&self, kind: BaitKind) -> u32 {
+        self.baits[kind.index()]
+    }
+
+    pub fn collect_bait(&mut self, kind: BaitKind, amount: u32) {
+        let index = kind.index();
+        self.baits[index] = self.baits[index].saturating_add(amount);
+    }
+
+    pub fn consume_bait(&mut self, kind: BaitKind) -> bool {
+        let index = kind.index();
+        if self.baits[index] == 0 {
+            return false;
+        }
+        self.baits[index] -= 1;
         true
     }
 
@@ -271,6 +403,16 @@ impl Inventory {
                 items.push(kind);
             }
         }
+        for id in FishSpeciesId::ALL {
+            if self.fish_count(id) > 0 {
+                items.push(ItemKind::Fish(id));
+            }
+        }
+        for kind in BaitKind::ALL {
+            if self.bait_count(kind) > 0 {
+                items.push(ItemKind::Bait(kind));
+            }
+        }
         items
     }
 
@@ -303,11 +445,21 @@ impl Inventory {
             .saturating_add(self.wood)
             .saturating_add(self.stone)
             .saturating_add(self.sticks)
+            .saturating_add(
+                self.fish
+                    .iter()
+                    .fold(0, |sum, count| sum.saturating_add(*count)),
+            )
+            .saturating_add(
+                self.baits
+                    .iter()
+                    .fold(0, |sum, count| sum.saturating_add(*count)),
+            )
     }
 
     /// Число разных типов предметов и инструментов, занятых в рюкзаке.
     pub fn used_slots(&self) -> u32 {
-        [
+        let base = [
             self.apples > 0,
             self.carrots > 0,
             self.grapes > 0,
@@ -321,7 +473,9 @@ impl Inventory {
         ]
         .into_iter()
         .filter(|used| *used)
-        .count() as u32
+        .count() as u32;
+        base + self.fish.iter().filter(|count| **count > 0).count() as u32
+            + self.baits.iter().filter(|count| **count > 0).count() as u32
     }
 
     pub fn can_brew_cider(&self) -> bool {

@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{AudioSettings, GameAudio, GameSound, play_game_sound};
+use crate::biomes::BiomeMap;
 use crate::config::WorldConfig;
 use crate::inventory::Inventory;
 use crate::layers;
@@ -150,6 +151,8 @@ fn update_farm(
     time: Res<Time>,
     season: Res<Season>,
     weather: Res<Weather>,
+    config: Res<WorldConfig>,
+    biome_map: Res<BiomeMap>,
     player_query: Query<(&GlobalTransform, Has<Riding>), (With<Player>, Without<CarrotPlant>)>,
     mut plant_query: Query<
         (
@@ -184,7 +187,9 @@ fn update_farm(
             .get(child_of.parent())
             .map(|(support, water)| (*support, *water))
             .unwrap_or((PlotSupport::Ground, WaterLevel::default()));
-        let growth = vertical_farm::growth_multiplier(*season, *weather, support, &water);
+        let biome = biome_map.biome_at(transform.translation().truncate(), &config);
+        let growth = vertical_farm::growth_multiplier(*season, *weather, support, &water)
+            * biome.crop_growth_multiplier();
         plant.tick(time.delta_secs() * growth);
 
         let size = vertical_farm::crop_size(plant.kind, plant.growth_fraction());
@@ -198,9 +203,11 @@ fn update_farm(
             .is_some_and(|position| in_harvest_range(position, transform.translation().truncate()));
         if can_harvest && plant.harvest() {
             let kind = plant.kind;
-            match kind {
-                CropKind::Carrot => inventory.collect_carrot(),
-                CropKind::Grape => inventory.collect_grapes(),
+            for _ in 0..biome.crop_yield(1) {
+                match kind {
+                    CropKind::Carrot => inventory.collect_carrot(),
+                    CropKind::Grape => inventory.collect_grapes(),
+                }
             }
             harvested.write(CropHarvested { entity, kind });
             xp_events.write(ExperienceEvent {

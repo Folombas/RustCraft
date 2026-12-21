@@ -200,6 +200,8 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 HotbarKind::Sticks => (Some("resources/stick.png"), "Палки"),
                                 HotbarKind::Wood => (Some("resources/log.png"), "Дерево"),
                                 HotbarKind::Stone => (Some("resources/rock_small.png"), "Камень"),
+                                HotbarKind::Fish(_) => (None, "Рыба"),
+                                HotbarKind::Bait(_) => (None, "Приманка"),
                             };
                             if let Some(path) = icon {
                                 slot.spawn(image_bundle(asset_server.load(path), 38.0, 38.0));
@@ -572,6 +574,8 @@ fn update_hotbar_text(inventory: Res<Inventory>, mut query: Query<(&HotbarText, 
             HotbarKind::Sticks => inventory.sticks.to_string(),
             HotbarKind::Wood => inventory.wood.to_string(),
             HotbarKind::Stone => inventory.stone.to_string(),
+            HotbarKind::Fish(id) => inventory.fish_count(id).to_string(),
+            HotbarKind::Bait(kind) => inventory.bait_count(kind).to_string(),
         };
     }
 }

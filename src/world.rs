@@ -2,6 +2,7 @@ use avian2d::prelude::*;
 use bevy::prelude::*;
 
 use crate::biome;
+use crate::biomes;
 use crate::cider;
 use crate::config::WorldConfig;
 use crate::farm;
@@ -72,6 +73,7 @@ fn spawn_world(
         &mut materials,
     );
     spawn_walls(&mut commands, &config, level_root);
+    biomes::spawn_regions(&mut commands, &asset_server, &config, level_root);
     orchard::spawn_orchard(&mut commands, &asset_server, &config, level_root);
     cider::spawn_cider_station(&mut commands, &asset_server, &config, level_root);
     farm::spawn_farm(&mut commands, &asset_server, &config, level_root);

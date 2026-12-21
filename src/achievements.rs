@@ -7,6 +7,7 @@ use crate::horse::{Horse, HorseMounted};
 use crate::progression::{Experience, LevelUp};
 use crate::season::{Season, SeasonChanged};
 use crate::vertical_farm::CropHarvested;
+use crate::vodyanoy_boss::BossDefeated;
 
 pub struct AchievementsPlugin;
 
@@ -31,16 +32,18 @@ pub enum AchievementId {
     SeasonMaster,
     Level5,
     Level10,
+    VodyanoySlayer,
 }
 
 impl AchievementId {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::FirstHarvest,
         Self::FirstRide,
         Self::HorseTamed,
         Self::SeasonMaster,
         Self::Level5,
         Self::Level10,
+        Self::VodyanoySlayer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -51,6 +54,7 @@ impl AchievementId {
             Self::SeasonMaster => "Хозяин сезонов",
             Self::Level5 => "Уровень 5",
             Self::Level10 => "Уровень 10",
+            Self::VodyanoySlayer => "Победа над Водяным",
         }
     }
 }
@@ -121,6 +125,7 @@ fn handle_achievement_events(
     mut seasons: MessageReader<SeasonChanged>,
     mut levels: MessageReader<LevelUp>,
     mut mounted: MessageReader<HorseMounted>,
+    mut bosses: MessageReader<BossDefeated>,
     horse_query: Query<&Horse>,
     experience_query: Query<&Experience>,
     mut achievements: ResMut<Achievements>,
@@ -135,6 +140,13 @@ fn handle_achievement_events(
     }
     for _ in mounted.read() {
         unlock(&mut achievements, &mut unlocked, AchievementId::FirstRide);
+    }
+    for _ in bosses.read() {
+        unlock(
+            &mut achievements,
+            &mut unlocked,
+            AchievementId::VodyanoySlayer,
+        );
     }
     for horse in &horse_query {
         if horse.affection >= 100.0 {

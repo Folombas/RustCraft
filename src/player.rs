@@ -258,7 +258,7 @@ fn player_movement(
 
         let is_grounded = has_ground_contact(hits);
         let target_speed = direction * mover.effective_speed(player.speed);
-        let response = (1.0 - (-mover.traction.max(0.1) * delta).exp()).clamp(0.0, 1.0);
+        let response = (1.0 - (-mover.effective_traction() * delta).exp()).clamp(0.0, 1.0);
         velocity.x += (target_speed - velocity.x) * response;
         if !is_grounded {
             velocity.x += season.physics().wind_force * delta;

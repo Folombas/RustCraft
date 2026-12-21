@@ -70,6 +70,14 @@ pub struct GameAudio {
     pub ui: Handle<AudioSource>,
     pub horse: Handle<AudioSource>,
     pub achievement: Handle<AudioSource>,
+    pub swamp: Handle<AudioSource>,
+    pub lake: Handle<AudioSource>,
+    pub splash: Handle<AudioSource>,
+    pub bite: Handle<AudioSource>,
+    pub victory: Handle<AudioSource>,
+    pub frog: Handle<AudioSource>,
+    pub boss: Handle<AudioSource>,
+    pub reel: Handle<AudioSource>,
 }
 
 impl FromWorld for GameAudio {
@@ -85,6 +93,14 @@ impl FromWorld for GameAudio {
             ui: assets.load("sounds/craft.ogg"),
             horse: assets.load("sounds/mine.ogg"),
             achievement: assets.load("sounds/craft.ogg"),
+            swamp: assets.load("sounds/tree_fall.ogg"),
+            lake: assets.load("sounds/mine.ogg"),
+            splash: assets.load("sounds/mine.ogg"),
+            bite: assets.load("sounds/craft.ogg"),
+            victory: assets.load("sounds/craft.ogg"),
+            frog: assets.load("sounds/chop.ogg"),
+            boss: assets.load("sounds/tree_fall.ogg"),
+            reel: assets.load("sounds/craft.ogg"),
         }
     }
 }
@@ -100,6 +116,14 @@ pub enum GameSound {
     Ui,
     Horse,
     Achievement,
+    Swamp,
+    Lake,
+    Splash,
+    Bite,
+    Victory,
+    Frog,
+    Boss,
+    Reel,
 }
 
 impl GameAudio {
@@ -114,6 +138,14 @@ impl GameAudio {
             GameSound::Ui => self.ui.clone(),
             GameSound::Horse => self.horse.clone(),
             GameSound::Achievement => self.achievement.clone(),
+            GameSound::Swamp => self.swamp.clone(),
+            GameSound::Lake => self.lake.clone(),
+            GameSound::Splash => self.splash.clone(),
+            GameSound::Bite => self.bite.clone(),
+            GameSound::Victory => self.victory.clone(),
+            GameSound::Frog => self.frog.clone(),
+            GameSound::Boss => self.boss.clone(),
+            GameSound::Reel => self.reel.clone(),
         }
     }
 }

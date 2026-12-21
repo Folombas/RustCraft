@@ -143,6 +143,7 @@ fn reset_gameplay(
     mut book: ResMut<RecipeBookState>,
 ) {
     *inventory = Inventory::default();
+    crate::fishing::give_starter_kit(&mut inventory);
     *brewing = BrewingState::default();
     *book = RecipeBookState::default();
 }
