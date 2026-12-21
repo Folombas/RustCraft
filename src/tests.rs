@@ -2,7 +2,9 @@ use avian2d::math::RVec2;
 use avian2d::prelude::{ShapeHitData, ShapeHits};
 use bevy::prelude::*;
 
+use crate::achievements::{AchievementId, Achievements};
 use crate::animation::next_animation_frame;
+use crate::audio::AudioSettings;
 use crate::background::{mountain_base_position, parallax_position};
 use crate::biome::{
     AtmosphereLayer, TerrainBiome, atmosphere_layer, atmosphere_star_visibility, terrain_biome,
@@ -20,12 +22,16 @@ use crate::harvest::{
     ChoppableTree, HarvestNode, HarvestNodeKind, HarvestTarget, HarvestTargetKind, TreeHit,
     in_tool_range, select_harvest_target,
 };
-use crate::inventory::{Inventory, Tool};
+use crate::horse::{Horse, HorseFood, HorseState};
+use crate::inventory::{Hotbar, Inventory, ItemKind, SortMode, Tool};
 use crate::layers;
+use crate::menu::AppState;
 use crate::movement::Mover;
 use crate::orchard::in_collection_range;
+use crate::pause_menu::pause_target;
 use crate::pet::{PET_TAMING_CARROTS, Pet};
 use crate::player::{Player, cleanup_player, has_ground_contact};
+use crate::progression::{Experience, progression_bonuses};
 use crate::season::{
     Season, SeasonClock, Weather, WeatherClock, advance_season_clock, advance_weather_clock,
 };
@@ -801,4 +807,125 @@ fn grapes_are_included_in_inventory_totals() {
     assert_eq!(inventory.total_items(), 1);
     assert_eq!(inventory.used_slots(), 1);
     assert!(inventory_summary(&inventory).contains("Виноград: 1"));
+}
+
+#[test]
+fn pause_target_supports_escape_and_enter_only_in_pause() {
+    assert_eq!(
+        pause_target(AppState::Playing, true, false),
+        Some(AppState::Paused)
+    );
+    assert_eq!(
+        pause_target(AppState::Paused, true, false),
+        Some(AppState::Playing)
+    );
+    assert_eq!(pause_target(AppState::Playing, false, true), None);
+    assert_eq!(
+        pause_target(AppState::Paused, false, true),
+        Some(AppState::Playing)
+    );
+    assert_eq!(pause_target(AppState::Playing, false, false), None);
+}
+
+#[test]
+fn audio_volume_is_clamped_to_unit_interval() {
+    let mut settings = AudioSettings::default();
+    settings.set_master_volume(1.4);
+    assert_close(settings.master_volume, 1.0);
+    settings.set_master_volume(-0.2);
+    assert_close(settings.master_volume, 0.0);
+    settings.set_master_volume(0.35);
+    assert_close(settings.master_volume, 0.35);
+}
+
+#[test]
+fn achievements_are_idempotent_and_cover_all_seasons() {
+    let mut achievements = Achievements::default();
+    assert!(achievements.unlock(AchievementId::FirstHarvest));
+    assert!(!achievements.unlock(AchievementId::FirstHarvest));
+    assert!(achievements.is_unlocked(AchievementId::FirstHarvest));
+
+    for season in [Season::Spring, Season::Summer, Season::Autumn] {
+        assert_eq!(achievements.record_season(season), None);
+    }
+    assert_eq!(
+        achievements.record_season(Season::Winter),
+        Some(AchievementId::SeasonMaster)
+    );
+    assert_eq!(achievements.record_season(Season::Winter), None);
+    assert!(achievements.summary().contains("Хозяин сезонов"));
+}
+
+#[test]
+fn experience_levels_and_progression_bonuses_are_bounded() {
+    let mut experience = Experience::default();
+    assert_eq!(experience.add_experience(100), 1);
+    assert_eq!(experience.level, 2);
+    assert_eq!(experience.current, 0);
+    assert_eq!(experience.next_level, 200);
+    assert_eq!(experience.add_experience(200), 1);
+    assert_eq!(experience.level, 3);
+
+    let (max_energy, speed) = progression_bonuses(5);
+    assert_close(max_energy, 140.0);
+    assert_close(speed, 1.2);
+    assert_eq!(progression_bonuses(1), (100.0, 1.0));
+}
+
+#[test]
+fn horse_care_taming_and_stamina_gate_riding() {
+    let mut horse = Horse::default();
+    assert!(!horse.can_mount());
+    for _ in 0..3 {
+        horse.feed(HorseFood::Hay);
+    }
+    assert!(horse.can_mount());
+    assert!(!horse.tamed);
+    for _ in 0..7 {
+        horse.feed(HorseFood::Carrot);
+    }
+    assert!(horse.tamed);
+    assert_eq!(horse.affection, 100.0);
+
+    assert!(horse.spend_stamina(100.0));
+    assert_eq!(horse.state, HorseState::Tired);
+    assert!(!horse.can_mount());
+    assert!(!horse.spend_stamina(1.0));
+
+    let mut thirsty_horse = Horse::default();
+    thirsty_horse.tick_needs(200.0, false);
+    assert_eq!(thirsty_horse.hunger, 0.0);
+    assert_eq!(thirsty_horse.thirst, 0.0);
+    assert_eq!(thirsty_horse.state, HorseState::Tired);
+}
+
+#[test]
+fn hotbar_selection_and_inventory_sorting_are_safe() {
+    let mut hotbar = Hotbar::default();
+    assert_eq!(hotbar.active_item(), Some(ItemKind::Tool(Tool::Hands)));
+    hotbar.select(8);
+    assert_eq!(hotbar.active_item(), Some(ItemKind::Stone));
+    hotbar.select(9);
+    assert_eq!(hotbar.active, 8);
+    assert_eq!(SortMode::Type.next(), SortMode::Count);
+    assert_eq!(SortMode::Count.next(), SortMode::Alpha);
+    assert_eq!(SortMode::Alpha.next(), SortMode::Type);
+
+    let mut inventory = Inventory::default();
+    inventory.collect_apple();
+    inventory.collect_apple();
+    inventory.collect_hay();
+    assert_eq!(inventory.total_items(), 3);
+    assert_eq!(inventory.used_slots(), 2);
+    assert!(inventory.sorted_items().contains(&ItemKind::Hay));
+    assert!(ItemKind::Hay.tooltip(&inventory).contains("Сено"));
+    assert!(inventory.consume_hay());
+    assert!(!inventory.consume_hay());
+}
+
+#[test]
+fn hay_nodes_are_collectable_by_hands() {
+    let node = HarvestNode::new(HarvestNodeKind::Hay);
+    assert!(node.can_use(Tool::Hands));
+    assert_eq!(node.reward, 1);
 }
